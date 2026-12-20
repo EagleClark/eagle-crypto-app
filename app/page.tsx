@@ -1,27 +1,21 @@
-'use client'
+'use client';
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Spin } from 'antd';
 import { ROUTER_MAP } from './lib/constant';
-import { useTheme } from './lib/store/theme';
 
 export default function Home() {
   const router = useRouter();
-  const { init } = useTheme();
-
-  const setupAppWindow = useCallback(async () => {
-    const { appWindow, LogicalSize } = (await import('@tauri-apps/api/window'));
-    appWindow.setMinSize(new LogicalSize(800, 600));
-    init();
-  }, [init]); 
 
   useEffect(() => {
-    setupAppWindow();
-    router.push(ROUTER_MAP['/file_crypto'].path);
-  }, [router, setupAppWindow]);
+    router.replace(ROUTER_MAP['/file_crypto'].path);
+  }, [router]);
 
   return (
-    <main>
-    </main>
+    <div className="flex h-full items-center justify-center gap-3">
+      <Spin />
+      <span>正在进入文件加解密...</span>
+    </div>
   );
 }

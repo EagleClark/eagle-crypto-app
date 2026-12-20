@@ -1,62 +1,73 @@
-'use client'
+'use client';
 
-import { Menu } from 'antd';
-import { FileImageOutlined, FileUnknownOutlined, LockOutlined } from '@ant-design/icons';
+import React from 'react';
+import { Button, Menu } from 'antd';
+import {
+  FileImageOutlined,
+  FileTextOutlined,
+  LockOutlined,
+  MoonOutlined,
+  SafetyCertificateOutlined,
+  SunOutlined,
+} from '@ant-design/icons';
 import type { GetProp, MenuProps } from 'antd';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ROUTER_MAP } from '../lib/constant';
-import Image from 'next/image';
-import DarkSVG from '../../public/dark.svg';
-import LightSVG from '../../public/light.svg';
 import { useTheme } from '../lib/store/theme';
 
 type MenuItem = GetProp<MenuProps, 'items'>[number];
 
 export default function Aside() {
   const router = useRouter();
+  const pathname = usePathname();
   const { switchTheme, theme } = useTheme();
+
   const items: MenuItem[] = [
     {
-      key: '1',
+      key: ROUTER_MAP['/file_crypto'].path,
       icon: <LockOutlined />,
       label: ROUTER_MAP['/file_crypto'].title,
-      onClick: () => {
-        router.push(ROUTER_MAP['/file_crypto'].path);
-      },
     },
     {
-      key: '2',
-      icon: <FileUnknownOutlined />,
+      key: ROUTER_MAP['/text_crypto'].path,
+      icon: <SafetyCertificateOutlined />,
+      label: ROUTER_MAP['/text_crypto'].title,
+    },
+    {
+      key: ROUTER_MAP['/text_steganography'].path,
+      icon: <FileTextOutlined />,
       label: ROUTER_MAP['/text_steganography'].title,
-      onClick: () => {
-        router.push(ROUTER_MAP['/text_steganography'].path);
-      },
     },
     {
-      key: '3',
+      key: ROUTER_MAP['/image_steganography'].path,
       icon: <FileImageOutlined />,
       label: ROUTER_MAP['/image_steganography'].title,
-      onClick: () => {
-        router.push(ROUTER_MAP['/image_steganography'].path);
-      },
     },
   ];
 
+  const selectedKey = items.find((item) => item?.key === pathname)?.key ?? ROUTER_MAP['/file_crypto'].path;
+
   return (
-    <div className='h-full flex flex-col justify-between'>
+    <div className="h-full flex flex-col justify-between">
       <Menu
-        defaultSelectedKeys={['1']}
+        selectedKeys={[String(selectedKey)]}
         inlineIndent={24}
         mode="inline"
         items={items}
+        onClick={({ key }) => router.push(key)}
       />
-      <div className='flex flex-col items-center mb-4 cursor-pointer' title='主题'>
-        {
-          theme === 'dark' ?
-            <Image src={LightSVG} alt={'主题'} width={28} height={28} onClick={switchTheme} /> :
-            <Image src={DarkSVG} alt={'主题'} width={24} height={24} onClick={switchTheme} />
-        }
+      <div className="flex flex-col items-center mb-4">
+        <Button
+          type="text"
+          shape="circle"
+          size="large"
+          title="切换主题"
+          aria-label="切换主题"
+          data-testid="theme-toggle"
+          icon={theme === 'dark' ? <SunOutlined /> : <MoonOutlined />}
+          onClick={switchTheme}
+        />
       </div>
     </div>
-  )
+  );
 }

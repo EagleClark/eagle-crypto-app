@@ -1,0 +1,19 @@
+import { defineConfig, globalIgnores } from 'eslint/config';
+import nextVitals from 'eslint-config-next/core-web-vitals';
+import nextTs from 'eslint-config-next/typescript';
+
+export default defineConfig([
+  ...nextVitals,
+  ...nextTs,
+  globalIgnores([
+    '.next/**',
+    'build/**',
+    'out/**',
+    'coverage/**',
+    'node_modules/**',
+    'src-tauri/target/**',
+    'src-tauri/gen/**',
+    'playwright-report/**',
+    'test-results/**',
+  ]),
+]);

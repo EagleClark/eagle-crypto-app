@@ -13,7 +13,7 @@ export default function Header() {
       className='h-12 flex justify-center items-center text-lg'
       style={{ backgroundColor: theme === 'light' ? '#ffffff' : '#001529' }}
     >
-      { ROUTER_MAP[pathname].title }
+      { ROUTER_MAP[pathname]?.title ?? '' }
     </div>
   )
 }

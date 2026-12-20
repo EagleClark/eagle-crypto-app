@@ -3,7 +3,7 @@
 import React, { ChangeEvent, useState } from 'react';
 import { Button, Divider, Form, Input, message, Space } from 'antd';
 import { useCopy } from './useCopy';
-import { ZERO_WIDTH_CHAR } from '../lib/constant';
+import { embedHiddenText, extractHiddenText } from '../lib/stego/textStego';
 
 const { TextArea } = Input;
 
@@ -39,34 +39,30 @@ export default function TextSteganography() {
   };
 
   const handleCopy = async () => {
-    await copyResult();
-
-    message.open({
-      type: 'success',
-      content: '复制成功',
-    });
+    try {
+      await copyResult();
+      message.open({
+        type: 'success',
+        content: '复制成功',
+      });
+    } catch {
+      message.open({
+        type: 'error',
+        content: '复制失败，请手动选中复制',
+      });
+    }
   };
 
   const steganography = () => {
-    // 字符转数组
-    const res = Array.from(secretText)
-      // 转成二级制
-      .map(singleStr => singleStr.codePointAt(0)!.toString(2))
-      // 0、1替换为零宽字符
-      .map(binStr =>
-        Array.from(binStr)
-          .map(singleBinStr => singleBinStr === '1' ? ZERO_WIDTH_CHAR[1] : ZERO_WIDTH_CHAR[2])
-          .join('')
-      )
-      .join(ZERO_WIDTH_CHAR[0]);
-
-    if (yourText.length > 0) {
-      const textArr = Array.from(yourText);
-      textArr.splice(1, 0, res);
-      setResultText(textArr.join(''));
-    } else {
-      setResultText(res);
+    if (secretText.length === 0) {
+      message.open({
+        type: 'warning',
+        content: '要隐写的文本不能为空',
+      });
+      return;
     }
+
+    setResultText(embedHiddenText(yourText, secretText));
   };
 
   const antiStego = () => {
@@ -79,33 +75,18 @@ export default function TextSteganography() {
       return;
     }
 
-    // 反隐写字符串分割成字符串数组
-    const textArr = steganographyText.split(ZERO_WIDTH_CHAR[0]);
+    const { text } = extractHiddenText(steganographyText);
 
-    // 将数组中的文本转回成二进制数组
-    const binArr = textArr.map(str =>
-      Array
-        .from(str)
-        .map(singleStr => {
-          if (singleStr === ZERO_WIDTH_CHAR[1]) {
-            return '1';
-          }
+    if (text === null) {
+      setHiddenText('');
+      message.open({
+        type: 'error',
+        content: '未检测到隐写内容或文本格式无效',
+      });
+      return;
+    }
 
-          if (singleStr === ZERO_WIDTH_CHAR[2]) {
-            return '0';
-          }
-
-          return '';
-        })
-        .join('')
-    );
-
-    // 将二进制文本转回十进制，再使用 String.fromCodePoint 转为原文本
-    const hidden = binArr
-      .map(singleBin => String.fromCodePoint(parseInt(singleBin, 2)))
-      .join('');
-
-    setHiddenText(hidden);
+    setHiddenText(text);
   };
 
   const handleReset = () => {
@@ -115,7 +96,7 @@ export default function TextSteganography() {
 
   return (
     <div>
-      <Space direction='vertical' className='w-full'>
+      <Space orientation='vertical' className='w-full'>
         <Form
           layout='vertical'
           form={form1}
@@ -125,6 +106,7 @@ export default function TextSteganography() {
               placeholder="请输入..."
               rows={1}
               value={yourText}
+              data-testid="text-stego-carrier"
               onChange={$event => handleTextChange($event, 'yourText')}
             />
           </Form.Item>
@@ -133,20 +115,22 @@ export default function TextSteganography() {
               placeholder="请输入..."
               rows={1}
               value={secretText}
+              data-testid="text-stego-secret"
               onChange={$event => handleTextChange($event, 'secretText')}
             />
           </Form.Item>
           <Form.Item label="生成的隐写文本">
-            <TextArea
-              placeholder="隐写结果在此显示..."
-              rows={1}
-              value={resultText}
-              onChange={$event => handleTextChange($event, 'resultText')}
-            />
+              <TextArea
+                placeholder="隐写结果在此显示..."
+                rows={1}
+                value={resultText}
+                data-testid="text-stego-result"
+                onChange={$event => handleTextChange($event, 'resultText')}
+              />
           </Form.Item>
           <Form.Item>
             <div className='w-full mt-2 flex'>
-              <Button type="primary" className='w-1/2' onClick={steganography}>
+              <Button type="primary" className='w-1/2' data-testid="text-stego-embed" onClick={steganography}>
                 {'隐写'}
               </Button>
               <Button className='ml-2 w-1/2' onClick={handleCopy}>
@@ -167,20 +151,22 @@ export default function TextSteganography() {
               placeholder="请输入..."
               rows={1}
               value={steganographyText}
+              data-testid="text-stego-input"
               onChange={$event => handleTextChange($event, 'steganographyText')}
             />
           </Form.Item>
           <Form.Item label="隐写的文本">
-            <TextArea
-              placeholder="反隐写结果在此显示..."
-              rows={1}
-              value={hiddenText}
-              onChange={$event => handleTextChange($event, 'hiddenText')}
-            />
+              <TextArea
+                placeholder="反隐写结果在此显示..."
+                rows={1}
+                value={hiddenText}
+                data-testid="text-stego-hidden"
+                onChange={$event => handleTextChange($event, 'hiddenText')}
+              />
           </Form.Item>
           <Form.Item>
             <div className='w-full mt-2 flex'>
-              <Button type="primary" className='w-1/2' onClick={antiStego}>
+              <Button type="primary" className='w-1/2' data-testid="text-stego-extract" onClick={antiStego}>
                 {'反隐写'}
               </Button>
               <Button className='ml-2 w-1/2' onClick={handleReset}>

@@ -3,7 +3,7 @@
 import React, { ChangeEvent, useState } from 'react';
 import { Alert, Button, Form, Input, message, Space } from 'antd';
 import { useCopy } from './useCopy';
-import { ZERO_WIDTH_CHAR } from '../lib/constant';
+import { insertZeroWidthChars } from '../lib/stego/textStego';
 
 const { TextArea } = Input;
 
@@ -21,32 +21,28 @@ export default function SensitiveWords() {
   };
 
   const handleDealText = () => {
-    const textArr = yourText.split('');
-    const resultArr = textArr.map((char, index) => {
-      if (index !== textArr.length - 1) {
-        const zeroWidthCharIndex = Math.random() <= 0.5 ? 1 : 2;
-        return `${char}${ZERO_WIDTH_CHAR[zeroWidthCharIndex]}`
-      }
-
-      return char;
-    });
-
-    setResultText(resultArr.join(''));
+    setResultText(insertZeroWidthChars(yourText));
   };
 
   const handleCopy = async () => {
-    await copy();
-
-    message.open({
-      type: 'success',
-      content: '复制成功',
-    });
+    try {
+      await copy();
+      message.open({
+        type: 'success',
+        content: '复制成功',
+      });
+    } catch {
+      message.open({
+        type: 'error',
+        content: '复制失败，请手动选中复制',
+      });
+    }
   };
 
   return (
     <div>
-      <Space direction='vertical' className='w-full'>
-        <Alert message="简单的敏感词绕过功能，只适用于部分平台，本功能仅供休闲娱乐使用" type="info" showIcon />
+      <Space orientation='vertical' className='w-full'>
+        <Alert title="简单的敏感词绕过功能，只适用于部分平台，本功能仅供休闲娱乐使用" type="info" showIcon />
         <Form
         layout='vertical'
         form={form}
@@ -56,6 +52,7 @@ export default function SensitiveWords() {
               placeholder="请输入..."
               rows={4}
               value={yourText}
+              data-testid="sensitive-words-input"
               onChange={handleTextChange}
             />
           </Form.Item>
@@ -64,6 +61,7 @@ export default function SensitiveWords() {
               placeholder="处理结果将在此处显示..."
               rows={4}
               value={resultText}
+              data-testid="sensitive-words-result"
               onChange={handleResTextChange}
             />
           </Form.Item>
@@ -73,6 +71,7 @@ export default function SensitiveWords() {
                 type="primary"
                 size="large"
                 className='w-1/2'
+                data-testid="sensitive-words-process"
                 onClick={handleDealText}
               >
                 {'处理文本'}

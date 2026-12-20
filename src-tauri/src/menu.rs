@@ -1,50 +1,57 @@
-use tauri::api::dialog::message;
-use tauri::utils::assets::EmbeddedAssets;
-use tauri::{AboutMetadata, Context, CustomMenuItem, Menu, MenuItem, Submenu, WindowMenuEvent};
+use tauri::menu::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Runtime};
+use tauri_plugin_dialog::DialogExt;
 
 // 应用菜单项
-pub fn init(context: &Context<EmbeddedAssets>) -> Menu {
-    // 应用名称
-  let name = &context.package_info().name;
-  println!("{}", name);
-  // 应用主菜单
-  let app_menu = Submenu::new(
-    "",
-    Menu::new()
-      .add_native_item(MenuItem::About(name.into(), AboutMetadata::new()))
-      .add_native_item(MenuItem::Separator)
-      .add_native_item(MenuItem::Hide)
-      .add_native_item(MenuItem::Minimize)
-      .add_native_item(MenuItem::Zoom)
-      .add_native_item(MenuItem::Separator)
-      .add_native_item(MenuItem::Quit),
-  );
-  // 作者菜单（自定义菜单）
-  let author_menu = Submenu::new(
-"About",
-Menu::new()
-      .add_item(CustomMenuItem::new("project".to_string(), "About project"))
-      .add_item(CustomMenuItem::new("author".to_string(), "About author")),
-  );
+pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+  let name = &app.package_info().name;
 
-  Menu::new()
-    .add_submenu(app_menu)
-    .add_submenu(author_menu)
+  // 应用主菜单
+  let app_menu = Submenu::with_items(
+    app,
+    name,
+    true,
+    &[
+      &PredefinedMenuItem::about(app, Some("About"), Some(AboutMetadata::default()))?,
+      &PredefinedMenuItem::separator(app)?,
+      &PredefinedMenuItem::hide(app, Some("Hide"))?,
+      &PredefinedMenuItem::minimize(app, Some("Minimize"))?,
+      &PredefinedMenuItem::maximize(app, Some("Maximize"))?,
+      &PredefinedMenuItem::separator(app)?,
+      &PredefinedMenuItem::quit(app, Some("Quit"))?,
+    ],
+  )?;
+
+  // 作者菜单（自定义菜单）
+  let author_menu = Submenu::with_items(
+    app,
+    "About",
+    true,
+    &[
+      &MenuItem::with_id(app, "project", "About project", true, None::<&str>)?,
+      &MenuItem::with_id(app, "author", "About author", true, None::<&str>)?,
+    ],
+  )?;
+
+  Menu::with_items(app, &[&app_menu, &author_menu])
 }
 
 // 应用菜单处理事件
-pub fn handler(event: WindowMenuEvent) {
-  // 菜单所属的窗口
-  let win = Some(event.window());
-  // 匹配菜单 id
-  match event.menu_item_id() {
+pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+  match event.id().as_ref() {
     "project" => {
-      // 发送信息到菜单所属窗口（弹窗形式）
-      message(win, "Project address", "https://github.com/EagleClark/eagle-crypto-app");
+      app
+        .dialog()
+        .message("https://github.com/EagleClark/eagle-crypto-app")
+        .title("Project address")
+        .show(|_| {});
     }
     "author" => {
-      // 发送信息到菜单所属窗口（弹窗形式）
-      message(win, "Eagle Clark's Blog", "https://eagle90.com");
+      app
+        .dialog()
+        .message("https://eagle90.com")
+        .title("Eagle Clark's Blog")
+        .show(|_| {});
     }
     _ => {}
   }

@@ -1,105 +1,252 @@
-// 前xx位存隐写数据的像素宽高
-const WIDTH_PIXEL = 16;
-const HEIGHT_PIXEL = 16;
+export interface PixelData {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
 
-const TOTAL_BIT = WIDTH_PIXEL + HEIGHT_PIXEL;
+export interface LsbDecryptResult {
+  resImageData: PixelData | null;
+  widthPixels: number;
+  heightPixels: number;
+  format: 'v2' | 'legacy' | null;
+}
 
-const getImageTotalBit = (widthPixels: number, heightPixels: number) =>
-  widthPixels * heightPixels * 4 * 8 + TOTAL_BIT;
+const MAGIC = 0xec53;
+const MAGIC_BITS = 16;
+const WIDTH_BITS = 16;
+const HEIGHT_BITS = 16;
+const HEADER_BITS = MAGIC_BITS + WIDTH_BITS + HEIGHT_BITS;
+const HEADER_BYTES = HEADER_BITS / 8;
+const LEGACY_HEADER_BITS = 32;
 
-export function encryptWithLSB(originImageData: ImageData, secretImageData: ImageData) {
-  const originPixel = originImageData.width * originImageData.height;
-  const secretPixel = secretImageData.width * secretImageData.height;
+/**
+ * 新格式只在 R/G/B 三个通道的最低有效位中写入数据，保持 Alpha 通道不变：
+ * 旧实现修改了 Alpha 的最低位，浏览器重新缩放预乘 Alpha 时可能破坏隐写数据。
+ */
+function* bitsFromBytes(bytes: Uint8Array | Uint8ClampedArray): Generator<number> {
+  for (const byte of bytes) {
+    for (let shift = 7; shift >= 0; shift--) {
+      yield (byte >> shift) & 1;
+    }
+  }
+}
 
-  if (originPixel < secretPixel * 8 + TOTAL_BIT) {
+function* rgbLsbBits(pixels: PixelData): Generator<number> {
+  for (let pixel = 0; pixel < pixels.width * pixels.height; pixel++) {
+    const base = pixel * 4;
+    yield pixels.data[base] & 1;
+    yield pixels.data[base + 1] & 1;
+    yield pixels.data[base + 2] & 1;
+  }
+}
+
+function* rgbaLsbBits(pixels: PixelData): Generator<number> {
+  for (let index = 0; index < pixels.data.length; index++) {
+    yield pixels.data[index] & 1;
+  }
+}
+
+function readBytes(reader: Generator<number>, byteCount: number): Uint8Array | null {
+  const result = new Uint8Array(byteCount);
+
+  for (let byteIndex = 0; byteIndex < byteCount; byteIndex++) {
+    let value = 0;
+
+    for (let bitIndex = 0; bitIndex < 8; bitIndex++) {
+      const next = reader.next();
+      if (next.done) {
+        return null;
+      }
+      value = (value << 1) | next.value;
+    }
+
+    result[byteIndex] = value;
+  }
+
+  return result;
+}
+
+function validatePixelData(pixels: PixelData): boolean {
+  return (
+    Number.isInteger(pixels.width)
+    && Number.isInteger(pixels.height)
+    && pixels.width > 0
+    && pixels.height > 0
+    && pixels.data.length === pixels.width * pixels.height * 4
+  );
+}
+
+export function encryptWithLSB(originImageData: PixelData, secretImageData: PixelData): PixelData | null {
+  if (!validatePixelData(originImageData) || !validatePixelData(secretImageData)) {
     return null;
   }
 
-  const resImageData = new ImageData(originImageData.width, originImageData.height);
-
-  // 1.原图最低位全部置零后赋值
-  for (let i = 0; i < originImageData.data.length; i++) {
-    resImageData.data[i] = originImageData.data[i] & 0b11111110;
+  if (secretImageData.width > 0xffff || secretImageData.height > 0xffff) {
+    return null;
   }
 
-  // 2.将隐写数据像素宽高写入原图最低位
-  const widthBinArr = secretImageData.width.toString(2).padStart(WIDTH_PIXEL, "0").split("");
-  const heightBinArr = secretImageData.height.toString(2).padStart(HEIGHT_PIXEL, "0").split("");
+  const capacityBits = originImageData.width * originImageData.height * 3;
+  const requiredBits = HEADER_BITS + secretImageData.data.length * 8;
 
-  for (let i = 0; i < widthBinArr.length; i++) {
-    if (widthBinArr[i] === "1") {
-      resImageData.data[i] = originImageData.data[i] | 0b00000001;
-    } else if (widthBinArr[i] === "0") {
-      resImageData.data[i] = originImageData.data[i] & 0b11111110;
-    }
-  }
-  for (let i = 0; i < heightBinArr.length; i++) {
-    if (heightBinArr[i] === "1") {
-      resImageData.data[i + widthBinArr.length] = originImageData.data[i + widthBinArr.length] | 0b00000001;
-    } else if (heightBinArr[i] === "0") {
-      resImageData.data[i + widthBinArr.length] = originImageData.data[i + widthBinArr.length] & 0b11111110;
-    }
+  if (requiredBits > capacityBits) {
+    return null;
   }
 
-  // 3.将隐写数据写入原图
-  let originImageDataIndex = TOTAL_BIT;
-  for (let i = 0; i < secretImageData.data.length; i++) {
-    const currentData = secretImageData.data[i];
-    const currentDataArr = currentData.toString(2).padStart(8, "0").split("");
+  const resultData = new Uint8ClampedArray(originImageData.data);
 
-    currentDataArr.forEach(bit => {
-      if (bit === "1") {
-        resImageData.data[originImageDataIndex] = resImageData.data[originImageDataIndex] | 0b00000001;
-      } else if (bit === "0") {
-        resImageData.data[originImageDataIndex] = resImageData.data[originImageDataIndex] & 0b11111110;
+  // 1. 只清空 RGB 通道的最低位，Alpha 保持不变。
+  for (let pixel = 0; pixel < originImageData.width * originImageData.height; pixel++) {
+    const base = pixel * 4;
+    resultData[base] &= 0xfe;
+    resultData[base + 1] &= 0xfe;
+    resultData[base + 2] &= 0xfe;
+  }
+
+  // 2. 头部：2 字节魔数 + 2 字节宽 + 2 字节高，随后是保密图片全部 RGBA 字节。
+  const header = new Uint8Array([
+    (MAGIC >> 8) & 0xff,
+    MAGIC & 0xff,
+    (secretImageData.width >> 8) & 0xff,
+    secretImageData.width & 0xff,
+    (secretImageData.height >> 8) & 0xff,
+    secretImageData.height & 0xff,
+  ]);
+
+  const bits = (function* () {
+    yield* bitsFromBytes(header);
+    yield* bitsFromBytes(secretImageData.data);
+  })();
+
+  // 3. 将位流依次写入 RGB 通道最低位。
+  outer: for (let pixel = 0; pixel < originImageData.width * originImageData.height; pixel++) {
+    const base = pixel * 4;
+
+    for (let channel = 0; channel < 3; channel++) {
+      const next = bits.next();
+      if (next.done) {
+        break outer;
       }
 
-      originImageDataIndex++;
-    });
-    
-  }
-
-  return resImageData;
-}
-
-export function decryptWithLSB(originImageData: ImageData) {
-  let widthBinStr = '';
-  for (let i = 0; i < WIDTH_PIXEL; i++) {
-    const lastBit = (originImageData.data[i] & 0b00000001).toString();
-    widthBinStr += lastBit;
-  }
-  const widthPixels = parseInt(widthBinStr, 2);
-
-  let heightBinStr = '';
-  for (let i = WIDTH_PIXEL; i < TOTAL_BIT; i++) {
-    const lastBit = (originImageData.data[i] & 0b00000001).toString();
-    heightBinStr += lastBit;
-  }
-  const heightPixels = parseInt(heightBinStr, 2);
-
-  const imageTotalBit = getImageTotalBit(widthPixels, heightPixels);
-
-  if (
-    widthPixels * heightPixels === 0
-    || imageTotalBit > originImageData.data.length
-  ) {
-    return { resImageData: null, widthPixels, heightPixels };
-  }
-
-  const resImageData = new ImageData(widthPixels, heightPixels);
-
-  let byteStr = '';
-  let resImageIndex = 0;
-  for (let i = TOTAL_BIT; i < imageTotalBit; i++) {
-    const lastBit = (originImageData.data[i] & 0b00000001).toString();
-    byteStr += lastBit;
-
-    if (byteStr.length === 8) {
-      resImageData.data[resImageIndex] = parseInt(byteStr, 2);
-      byteStr = '';
-      resImageIndex++;
+      const index = base + channel;
+      resultData[index] = (resultData[index] & 0xfe) | next.value;
     }
   }
 
-  return { resImageData, widthPixels, heightPixels };
+  return {
+    width: originImageData.width,
+    height: originImageData.height,
+    data: resultData,
+  };
+}
+
+function tryDecryptV2(origin: PixelData): PixelData | null {
+  const capacityBits = origin.width * origin.height * 3;
+
+  if (capacityBits < HEADER_BITS) {
+    return null;
+  }
+
+  const reader = rgbLsbBits(origin);
+  const header = readBytes(reader, HEADER_BYTES);
+
+  if (!header) {
+    return null;
+  }
+
+  const magic = (header[0] << 8) | header[1];
+  const width = (header[2] << 8) | header[3];
+  const height = (header[4] << 8) | header[5];
+
+  if (magic !== MAGIC || width === 0 || height === 0) {
+    return null;
+  }
+
+  const payloadBytes = width * height * 4;
+
+  if (HEADER_BITS + payloadBytes * 8 > capacityBits) {
+    return null;
+  }
+
+  const secretBytes = readBytes(reader, payloadBytes);
+
+  if (!secretBytes) {
+    return null;
+  }
+
+  return {
+    width,
+    height,
+    data: new Uint8ClampedArray(secretBytes),
+  };
+}
+
+/** 兼容 v0.3.x：头部 16 位宽 + 16 位高，数据写入全部 RGBA 通道最低位。 */
+function tryDecryptLegacy(origin: PixelData): PixelData | null {
+  const capacityBits = origin.data.length;
+
+  if (capacityBits < LEGACY_HEADER_BITS) {
+    return null;
+  }
+
+  const reader = rgbaLsbBits(origin);
+  const header = readBytes(reader, LEGACY_HEADER_BITS / 8);
+
+  if (!header) {
+    return null;
+  }
+
+  const width = (header[0] << 8) | header[1];
+  const height = (header[2] << 8) | header[3];
+
+  if (width === 0 || height === 0) {
+    return null;
+  }
+
+  const payloadBytes = width * height * 4;
+
+  if (LEGACY_HEADER_BITS + payloadBytes * 8 > capacityBits) {
+    return null;
+  }
+
+  const secretBytes = readBytes(reader, payloadBytes);
+
+  if (!secretBytes) {
+    return null;
+  }
+
+  return {
+    width,
+    height,
+    data: new Uint8ClampedArray(secretBytes),
+  };
+}
+
+export function decryptWithLSB(originImageData: PixelData): LsbDecryptResult {
+  if (!validatePixelData(originImageData)) {
+    return { resImageData: null, widthPixels: 0, heightPixels: 0, format: null };
+  }
+
+  const v2 = tryDecryptV2(originImageData);
+
+  if (v2) {
+    return {
+      resImageData: v2,
+      widthPixels: v2.width,
+      heightPixels: v2.height,
+      format: 'v2',
+    };
+  }
+
+  const legacy = tryDecryptLegacy(originImageData);
+
+  if (legacy) {
+    return {
+      resImageData: legacy,
+      widthPixels: legacy.width,
+      heightPixels: legacy.height,
+      format: 'legacy',
+    };
+  }
+
+  return { resImageData: null, widthPixels: 0, heightPixels: 0, format: null };
 }

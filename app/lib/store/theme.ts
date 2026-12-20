@@ -8,24 +8,42 @@ interface ThemeStore {
   switchTheme: () => void;
 }
 
+function getStoredTheme(): ThemeStore['theme'] {
+  if (typeof window === 'undefined') {
+    return 'dark';
+  }
+
+  const storedTheme = window.localStorage.getItem('theme');
+
+  return storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : 'dark';
+}
+
+function getAlgorithm(currentTheme: ThemeStore['theme']) {
+  return currentTheme === 'light' ? theme.defaultAlgorithm : theme.darkAlgorithm;
+}
+
 export const useTheme = create<ThemeStore>()((set) => {
   return {
     theme: 'dark',
     algorithm: theme.darkAlgorithm,
     init: () => set(() => {
-      const currentTheme = window.localStorage.getItem('theme') as ThemeStore['theme'] ?? 'dark';
+      const currentTheme = getStoredTheme();
 
       return {
         theme: currentTheme,
-        algorithm: currentTheme === 'light' ? theme.defaultAlgorithm : theme.darkAlgorithm,
+        algorithm: getAlgorithm(currentTheme),
       };
     }),
-    switchTheme: () => set(state => {
-      window.localStorage.setItem('theme', state.theme === 'dark' ? 'light' : 'dark');
+    switchTheme: () => set((state) => {
+      const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('theme', nextTheme);
+      }
 
       return {
-        theme: state.theme === 'dark' ? 'light' : 'dark',
-        algorithm: state.theme === 'dark' ? theme.defaultAlgorithm : theme.darkAlgorithm,
+        theme: nextTheme,
+        algorithm: getAlgorithm(nextTheme),
       };
     }),
   }
