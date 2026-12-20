@@ -1,0 +1,71 @@
+{
+  "message": "Cross-language 跨语言 🔐",
+  "key": "cross-language-password",
+  "encryption": {
+    "rustToTs": {
+      "aes-256-gcm": "RUMyC2Flcy0yNTYtZ2NtSj8dIKnwRMEUPJPNj6rV8X4Shb7AKktrFyW+BPkVUg1yh8ckCvLbQSyJGghU/sNNV6qFJEUuvNzlI79Ik4ZYEYO78MXPBU1fZg==",
+      "xchacha20-poly1305": "RUMyEnhjaGFjaGEyMC1wb2x5MTMwNQu4tgh/WrQA7+3kewHmAY5SfLtI9orGu4WFqwSwu1izeMZyuej5L9fPw38hwLKMLPhi4TtYApo5XVKpfNlL4iMZNw6pLhok0AEaUjluE49Sh4kdDYE=",
+      "aes-256-cbc-hmac": "RUMyEGFlcy0yNTYtY2JjLWhtYWNpi7UB9jEIiRirMCcZ6mI6kyYPLqgQvkK7o276Xrto/0hGxigGvcE79Uy+v+vcTLz22essl9hSd2OyFhqP47JHU2badp1jt79Rg41N80Lo3zc8ZORssNpJFsxs4ouuAYQ=",
+      "aes-256-cbc": "RUMyC2Flcy0yNTYtY2JjWR9AGRbYTfERTQAea04m61k4w/Cjz1NCTlx+taRVtZCGTC4qdC2fTabh6/dB9ovYxcZJdT0wZHAFOCmyt+HXGw==",
+      "aes-128-ecb": "RUMyC2Flcy0xMjgtZWNiaziAyBDmmcO8yih/ZSPsIhlpkc5Jj4nh3+1PmHlAlteYsbId0kwfcPHijmCHBsYD",
+      "des-cbc": "RUMyB2Rlcy1jYmPMMjdDuQDQeu2aNs7BRcPUhUZ2m0IrkCr6p4O4rBAnKlcB+FX2g1TasINiomeVD3qqdLPAWwLdCQ==",
+      "3des-cbc": "RUMyCDNkZXMtY2JjhBLvyWgMG02cN8kxG/wkK8MUavm8jLTky/tti0B7Yw0mG/xtT0IPnWvsjwQBOcdxFzHBIFnvdG0=",
+      "rc4": "RUMyA3JjNKTio0TrvNhrkcZltXaP5eMYqsq/BsSKkyvQP94vjC1k5Qs+UJGYZ8J34Z13/g==",
+      "xor": "RUMyA3hvclzwmvjpHPUIe2LgCnmRZo1c0N15Pkl5SFDBv4CK"
+    },
+    "tsToRust": {
+      "aes-256-gcm": "RUMyC2Flcy0yNTYtZ2NtAAlb/rDaLg9TBtRPEYUcYF8m8Wh5++xxadkH5+JGtQPQTK7VtWyqi7vWbpC6cfdpaXUJF6GNXCakF8ZLstQa0fQl09NHvwFiKQ==",
+      "xchacha20-poly1305": "RUMyEnhjaGFjaGEyMC1wb2x5MTMwNSTMuwqG8fsu3rTZkIVtJ6yqoEZInjoDeb8T5ikCcIhH5uC/PLx7xmwGUNHqEjKmO7wiSPluGHoBMDOuehd9IDpJkhMdScXW/ELih6ij+Il6hGxq3lE=",
+      "aes-256-cbc-hmac": "RUMyEGFlcy0yNTYtY2JjLWhtYWPFgbyRATeGaSphJpCnNBBzDDK44CADDTgI9tK/1gvGdMajlUtN5Iq1uYHun7sP9lSXjvfCgXQw0I9HjsFl9D88f0PLtcxOq842RgZnguICetNnSJn9fcAGAGXlrgExSIE=",
+      "aes-256-cbc": "RUMyC2Flcy0yNTYtY2Jj2hEzsApFcvGXX7UzsPfSaQs2dJxsVCx0GUTpojwlm1pE4Nvj9EO+qf9F2nmfwi6jgvrUQJe9uktVvx9v97s0dg==",
+      "aes-128-ecb": "RUMyC2Flcy0xMjgtZWNi7fsPK3CcLfeNaxNe0zx1he2aLp2JDKZ0cvWV2oNpp3oJ/YSu5iXv1bZeDOqS6N3y",
+      "des-cbc": "RUMyB2Rlcy1jYmPnOY4d+V0DGQm0I1CbeCpYcmaCDb9+nVxW4j0T0PdcoOpIYLaYn3gsWHmK3OIg+8iNKisOE/aSBw==",
+      "3des-cbc": "RUMyCDNkZXMtY2JjC9Wps28RvlThY2+GKRiHJlSbmQGU7Fzfed9DyCYXi49pPQbOYjpGo19UaTWQx05UFWT1DRADdlo=",
+      "rc4": "RUMyA3JjND2E+Zf1zfBAULuRanwrEpg/HtWZ8QUyKiohJvehwsfskzGBZ1VN1R9d0SiCeA==",
+      "xor": "RUMyA3hvclzwmvjpHPUIe2LgCnmRZo1c0N15Pkl5SFDBv4CK"
+    }
+  },
+  "legacy": {
+    "key": "legacy-pass",
+    "plainBase64": "bGVnYWN5IGNyb3NzIHZlY3RvciBieXRlcyAxMjM0NTY3ODkw",
+    "rustToTs": "pEA1WzmsVTGt0Ek7JGaNUIYO2f/g4XRBR1K49PoBis7deiG48RMT9qjFz4L5k3H6",
+    "tsToRust": "pEA1WzmsVTGt0Ek7JGaNUIYO2f/g4XRBR1K49PoBis7deiG48RMT9qjFz4L5k3H6"
+  },
+  "signatures": {
+    "message": "cross signature message 🔐",
+    "rustToTs": {
+      "ed25519": {
+        "privateKey": "E3Z0vk/cBR9ocjDx1HQBVpJufQZX8Wh/vvZkxIwiZ1Q=",
+        "publicKey": "Ve7e+mmqUf6rJg0AIH7mobyJcXEsAOlZ/g2ZUaAXcJ0=",
+        "signature": "fegK9c4cNxYeZh+8efwzo+vd9oo04o0Sd4PbA/T3pJnrIKgzLJcLfReRbw/EvThaIZ7WlyManshsx5+/rqa+Aw=="
+      },
+      "ecdsa-p256": {
+        "privateKey": "vf6urH9jOurCqMEzQnYbXvZwuuMB7PWjkxSv4qYcG1w=",
+        "publicKey": "BDrtM1mN5WIhh9tzIv9WGkYrHwgjvawDrjalJ28f6jTy7coBYa2G1Sr0+rPmMdmsYNzS+vteRutIP3LtQDlwWFI=",
+        "signature": "nuN4sc4oEKXm/KQ9yi5xa/atUSpXFBo1Ea2gyISK/DBHUsBSbK46aQgaCkSFJkPNozRE7jF8n/R2Ej2k1SyzKg=="
+      },
+      "hmac-sha256": {
+        "privateKey": "cross-shared-secret",
+        "publicKey": "cross-shared-secret",
+        "signature": "i9O7XsvOszFAPM39p8CYMUe18DBIJXxcF4BaLpunFLI="
+      }
+    },
+    "tsToRust": {
+      "ed25519": {
+        "privateKey": "B6qzOuBXZqwYwuDw6nU7xMph4TUFpPx8UH8e1t4BQt8=",
+        "publicKey": "K7c3ZCMQKoww8oJd3sSyhnaKrHYy+QW+MXsSq0oXcSE=",
+        "signature": "IbD8jE5acahqccn3iwS5mJc4wBicfbuYk3/VZPryz+fK4EkRqXpPqOCMmx5NqKYRCX+zovEK970qIVbFnlnLBg=="
+      },
+      "ecdsa-p256": {
+        "privateKey": "LPTNkAqlqWaQ8FcGzugX9oPvi/1SmYrFqL/Yiz6KgDA=",
+        "publicKey": "BFLJK2bMAUsGCphQYXrZNdZX6tJghhAAo2nMeeXPPGfqUSSso5Qlf1I6Fu0MTNSVbtLOXUSPweCxBsSkuZtdMl8=",
+        "signature": "07gmIa28H8pH9tcPvO5F6uRzPUGgzTKW2W4bSGyvVx15AyLOJkdiCwpVFCk+7B84ujII0YiNiVouUi56t5+eWQ=="
+      },
+      "hmac-sha256": {
+        "privateKey": "cross-shared-secret",
+        "publicKey": "cross-shared-secret",
+        "signature": "i9O7XsvOszFAPM39p8CYMUe18DBIJXxcF4BaLpunFLI="
+      }
+    }
+  }
+}

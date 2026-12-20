@@ -31,9 +31,9 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
-    "copyright": "",
-    "longDescription": "",
-    "shortDescription": "",
+    "copyright": "Copyright © 2024-2026 Eagle Clark",
+    "longDescription": "基于 Tauri 2 与 Next.js 的本地加密、数字签名、编码、文本隐写与图片隐写工具。加密与签名算法同时提供 Rust 与浏览器回退实现。",
+    "shortDescription": "本地加解密、数字签名、编码与隐写学习工具",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

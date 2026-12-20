@@ -3,6 +3,7 @@
 import React, { useEffect } from 'react';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { App as AntdApp, ConfigProvider, Layout } from 'antd';
+import { AboutDialogProvider } from './components/AboutDialogProvider';
 import { useTheme } from './lib/store/theme';
 
 const { Content, Header, Sider } = Layout;
@@ -14,6 +15,7 @@ const layoutStyle: React.CSSProperties = {
 
 const innerLayoutStyle: React.CSSProperties = {
   overflow: 'hidden',
+  minWidth: 0,
 };
 
 const headerStyle: React.CSSProperties = {
@@ -23,9 +25,9 @@ const headerStyle: React.CSSProperties = {
 };
 
 const contentStyle: React.CSSProperties = {
-  padding: 16,
   overflow: 'auto',
   height: 'calc(100vh - 48px)',
+  minWidth: 0,
 };
 
 const siderStyle: React.CSSProperties = {
@@ -49,17 +51,25 @@ export default function AppProviders(props: {
     <AntdRegistry>
       <ConfigProvider theme={{ algorithm }}>
         <AntdApp>
-          <Layout style={layoutStyle}>
-            <Sider style={siderStyle} collapsed theme={theme}>
-              {props.aside}
-            </Sider>
-            <Layout style={innerLayoutStyle}>
-              <Header style={headerStyle}>{props.header}</Header>
-              <Content className={theme} style={contentStyle}>
-                {props.children}
-              </Content>
+          <AboutDialogProvider>
+            <Layout style={layoutStyle}>
+              <Sider
+                style={siderStyle}
+                width={220}
+                collapsedWidth={72}
+                breakpoint="lg"
+                theme={theme}
+              >
+                {props.aside}
+              </Sider>
+              <Layout style={innerLayoutStyle}>
+                <Header style={headerStyle}>{props.header}</Header>
+                <Content className={`${theme} p-4 lg:p-6`} style={contentStyle}>
+                  {props.children}
+                </Content>
+              </Layout>
             </Layout>
-          </Layout>
+          </AboutDialogProvider>
         </AntdApp>
       </ConfigProvider>
     </AntdRegistry>

@@ -35,23 +35,33 @@ describe('文本加解密页面', () => {
     );
   });
 
-  it('切换到不安全算法后展示不安全标记并输出可读密文', async () => {
+  it('切换到不安全算法后展示不安全标记并可完成加解密', async () => {
     const user = userEvent.setup();
     render(<TextCryptoPage />);
 
-    await chooseAlgorithm(user, 'text-algorithm-select', 'Base64 编码（不安全）');
+    await chooseAlgorithm(user, 'text-algorithm-select', 'AES-256-CBC（无认证）（不安全）');
 
     expect(screen.getByTestId('security-tag')).toHaveTextContent('不安全');
-    expect(screen.getByTestId('algorithm-security-alert')).toHaveTextContent('只是编码而非加密');
-    expect(screen.getByTestId('text-crypto-key')).toBeDisabled();
+    expect(screen.getByTestId('algorithm-security-alert')).toHaveTextContent('不提供完整性校验');
+    expect(screen.getByTestId('text-crypto-key')).toBeEnabled();
 
     await user.type(screen.getByTestId('text-crypto-plain'), 'hello');
+    await user.type(screen.getByTestId('text-crypto-key'), 'integration-password');
     await user.click(screen.getByTestId('text-crypto-encrypt'));
 
-    await waitFor(() => expect(screen.getByTestId('text-crypto-cipher')).toHaveValue('aGVsbG8='));
+    await waitFor(
+      () => {
+        const value = (screen.getByTestId('text-crypto-cipher') as HTMLTextAreaElement).value;
+        expect(value.length).toBeGreaterThan(20);
+      },
+      { timeout: 15_000 },
+    );
 
     await user.click(screen.getByTestId('text-crypto-decrypt'));
-    await waitFor(() => expect(screen.getByTestId('text-crypto-output')).toHaveValue('hello'));
+    await waitFor(
+      () => expect(screen.getByTestId('text-crypto-output')).toHaveValue('hello'),
+      { timeout: 15_000 },
+    );
   });
 
   it('算法不匹配时给出明确错误提示', async () => {

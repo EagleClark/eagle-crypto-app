@@ -3,9 +3,8 @@
 import React from 'react';
 import { CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { Tag } from 'antd';
-import type { AlgorithmMeta } from '../lib/crypto/types';
 
-export default function SecurityBadge({ algorithm }: { algorithm: AlgorithmMeta }) {
+export default function SecurityBadge({ algorithm }: { algorithm: { secure: boolean } }) {
   return (
     <Tag
       color={algorithm.secure ? 'success' : 'error'}

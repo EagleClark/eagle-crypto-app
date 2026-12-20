@@ -1,7 +1,9 @@
 export const ROUTER_MAP = {
   '/': { path: '/', title: '' },
   '/file_crypto': { path: '/file_crypto', title: '文件加密/解密' },
-  '/text_crypto': { path: '/text_crypto', title: '文本加解密' },
+  '/text_crypto': { path: '/text_crypto', title: '文本加密/解密' },
+  '/signature': { path: '/signature', title: '数字签名' },
+  '/encoding': { path: '/encoding', title: '编码' },
   '/text_steganography': { path: '/text_steganography', title: '文本隐写' },
   '/image_steganography': { path: '/image_steganography', title: '图片隐写' },
 };

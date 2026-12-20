@@ -26,20 +26,21 @@ test.describe('文本加解密', () => {
     await expect(page.getByTestId('text-crypto-output')).toHaveValue(plain);
   });
 
-  test('选择不安全算法后明确标记为不安全（Base64）', async ({ page }) => {
+  test('选择不安全算法后明确标记为不安全（AES-256-CBC）', async ({ page }) => {
     await page.goto('/text_crypto', { waitUntil: 'networkidle' });
 
-    await selectAlgorithm(page, 'text-algorithm-select', 'Base64 编码（不安全）');
+    await selectAlgorithm(page, 'text-algorithm-select', 'AES-256-CBC（无认证）（不安全）');
     await expect(page.getByTestId('security-tag')).toHaveText('不安全');
-    await expect(page.getByTestId('algorithm-security-alert')).toContainText('只是编码而非加密');
-    await expect(page.getByTestId('text-crypto-key')).toBeDisabled();
+    await expect(page.getByTestId('algorithm-security-alert')).toContainText('不提供完整性校验');
+    await expect(page.getByTestId('text-crypto-key')).toBeEnabled();
 
-    await page.getByTestId('text-crypto-plain').fill('hello');
+    await page.getByTestId('text-crypto-plain').fill('insecure cipher test');
+    await page.getByTestId('text-crypto-key').fill('e2e-insecure-password');
     await page.getByTestId('text-crypto-encrypt').click();
-    await expect(page.getByTestId('text-crypto-cipher')).toHaveValue('aGVsbG8=');
+    await expect(page.getByTestId('text-crypto-cipher')).toHaveValue(/\S+/);
 
     await page.getByTestId('text-crypto-decrypt').click();
-    await expect(page.getByTestId('text-crypto-output')).toHaveValue('hello');
+    await expect(page.getByTestId('text-crypto-output')).toHaveValue('insecure cipher test');
   });
 
   test('密文算法与当前选择不一致时给出提示', async ({ page }) => {

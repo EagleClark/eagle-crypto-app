@@ -17,9 +17,17 @@ test.describe('导航与主题', () => {
     await expect(content).toHaveClass(/light/);
     await expect(page.getByTestId('file-algorithm-select')).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '文本加解密' }).click();
+    await page.getByRole('menuitem', { name: '文本加密/解密' }).click();
     await expect(page).toHaveURL(/\/text_crypto$/);
     await expect(page.getByTestId('text-algorithm-select')).toBeVisible();
+
+    await page.getByRole('menuitem', { name: '数字签名' }).click();
+    await expect(page).toHaveURL(/\/signature$/);
+    await expect(page.getByTestId('signature-algorithm-select')).toBeVisible();
+
+    await page.getByRole('menuitem', { name: '编码' }).click();
+    await expect(page).toHaveURL(/\/encoding$/);
+    await expect(page.getByTestId('encoding-select')).toBeVisible();
 
     await page.getByRole('menuitem', { name: '文本隐写' }).click();
     await expect(page).toHaveURL(/\/text_steganography$/);
@@ -31,5 +39,26 @@ test.describe('导航与主题', () => {
 
     await page.getByRole('menuitem', { name: '文件加密/解密' }).click();
     await expect(page).toHaveURL(/\/file_crypto$/);
+  });
+
+  test('大屏幕下充分利用内容宽度且页面无横向溢出', async ({ page }) => {
+    await page.setViewportSize({ width: 1680, height: 1000 });
+    await page.goto('/text_crypto', { waitUntil: 'networkidle' });
+
+    await expect(page.getByText('加解密', { exact: true })).toBeVisible();
+
+    const layout = await page.evaluate(() => {
+      const main = document.querySelector('main.ant-layout-content');
+      const wrapper = main?.firstElementChild as HTMLElement | null;
+
+      return {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        wrapperWidth: wrapper?.getBoundingClientRect().width ?? 0,
+      };
+    });
+
+    expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
+    expect(layout.wrapperWidth).toBeGreaterThan(1000);
   });
 });

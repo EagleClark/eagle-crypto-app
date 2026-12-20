@@ -3,9 +3,15 @@
 import React from 'react';
 import { Collapse, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import type { AlgorithmMeta } from '../lib/crypto/types';
 
-const columns: ColumnsType<AlgorithmMeta> = [
+export interface DirectoryAlgorithm {
+  id: string;
+  name: string;
+  secure: boolean;
+  securityNote: string;
+}
+
+const columns: ColumnsType<DirectoryAlgorithm> = [
   {
     title: '算法',
     dataIndex: 'name',
@@ -34,7 +40,7 @@ const columns: ColumnsType<AlgorithmMeta> = [
   },
 ];
 
-export default function AlgorithmDirectory({ algorithms }: { algorithms: AlgorithmMeta[] }) {
+export default function AlgorithmDirectory({ algorithms }: { algorithms: readonly DirectoryAlgorithm[] }) {
   return (
     <Collapse
       data-testid="algorithm-directory"
@@ -43,12 +49,12 @@ export default function AlgorithmDirectory({ algorithms }: { algorithms: Algorit
           key: 'directory',
           label: `算法安全说明（共 ${algorithms.length} 种）`,
           children: (
-            <Table<AlgorithmMeta>
+            <Table<DirectoryAlgorithm>
               rowKey="id"
               size="small"
               pagination={false}
               columns={columns}
-              dataSource={algorithms}
+              dataSource={[...algorithms]}
               scroll={{ x: 720 }}
             />
           ),

@@ -2,7 +2,10 @@ import { base64Decode, base64Encode } from '../crypto/bytes';
 
 export interface PickedFile {
   name: string;
-  bytes: Uint8Array;
+  /** 浏览器模式下直接携带文件内容；桌面端按路径处理时可以不读取内容。 */
+  bytes?: Uint8Array;
+  /** 桌面端选中的文件绝对路径，可用于 Rust 直接读写。 */
+  path?: string;
 }
 
 export interface FileFilter {
@@ -29,8 +32,8 @@ export async function readTauriFile(path: string): Promise<Uint8Array> {
   return base64Decode(base64);
 }
 
-/** 桌面端：弹出系统文件选择框并读取内容。 */
-export async function pickTauriFile(): Promise<PickedFile | null> {
+/** 桌面端：弹出系统文件选择框，只返回路径，不读取大文件内容。 */
+export async function pickTauriFilePath(): Promise<PickedFile | null> {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const selected = await open({
     multiple: false,
@@ -43,12 +46,44 @@ export async function pickTauriFile(): Promise<PickedFile | null> {
 
   return {
     name: fileNameFromPath(selected),
-    bytes: await readTauriFile(selected),
+    path: selected,
+  };
+}
+
+/** 桌面端：弹出系统文件选择框并读取内容（用于编码等需要字节的场景）。 */
+export async function pickTauriFile(): Promise<PickedFile | null> {
+  const picked = await pickTauriFilePath();
+
+  if (!picked?.path) {
+    return picked;
+  }
+
+  return {
+    ...picked,
+    bytes: await readTauriFile(picked.path),
   };
 }
 
 export async function readBrowserFile(file: Blob): Promise<Uint8Array> {
   return new Uint8Array(await file.arrayBuffer());
+}
+
+/** 桌面端：只弹出保存对话框，返回目标路径。 */
+export async function pickTauriSavePath(
+  suggestedName: string,
+  filters?: FileFilter[],
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const path = await save({
+    defaultPath: suggestedName,
+    filters,
+  });
+
+  return path ?? null;
 }
 
 /**

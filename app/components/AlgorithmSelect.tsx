@@ -2,10 +2,15 @@
 
 import React, { useMemo } from 'react';
 import { Select } from 'antd';
-import type { AlgorithmMeta } from '../lib/crypto/types';
+
+export interface SelectableAlgorithm {
+  id: string;
+  name: string;
+  secure: boolean;
+}
 
 interface AlgorithmSelectProps {
-  algorithms: AlgorithmMeta[];
+  algorithms: readonly SelectableAlgorithm[];
   value: string;
   onChange: (algorithmId: string) => void;
   testId?: string;

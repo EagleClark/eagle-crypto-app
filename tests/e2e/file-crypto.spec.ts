@@ -49,12 +49,13 @@ test.describe('文件加解密', () => {
     expect(decryptedDownload.suggestedFilename()).toBe('source.bin');
   });
 
-  test('不安全算法明确标记为不安全（Base64）且可往返', async ({ page }, testInfo) => {
+  test('不安全算法明确标记为不安全（AES-256-CBC）且可往返', async ({ page }, testInfo) => {
     await page.goto('/file_crypto', { waitUntil: 'networkidle' });
 
-    await selectAlgorithm(page, 'file-algorithm-select', 'Base64 编码（不安全）');
+    await selectAlgorithm(page, 'file-algorithm-select', 'AES-256-CBC（无认证）（不安全）');
     await expect(page.getByTestId('security-tag')).toHaveText('不安全');
-    await expect(page.getByTestId('file-crypto-key')).toBeDisabled();
+    await expect(page.getByTestId('file-crypto-key')).toBeEnabled();
+    await page.getByTestId('file-crypto-key').fill('e2e-insecure-file-password');
 
     const content = 'base64 file e2e content';
     const sourcePath = testInfo.outputPath('plain.txt');
@@ -73,6 +74,7 @@ test.describe('文件加解密', () => {
     await input.setInputFiles(encryptedPath);
     await expect(page.getByTestId('selected-file-name')).toHaveValue(/plain\.txt\.enc/);
 
+    await page.getByTestId('file-crypto-key').fill('e2e-insecure-file-password');
     const decryptDownloadPromise = page.waitForEvent('download');
     await page.getByTestId('file-crypto-decrypt').click();
     const decryptedDownload = await decryptDownloadPromise;

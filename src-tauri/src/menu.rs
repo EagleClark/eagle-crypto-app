@@ -1,57 +1,82 @@
 use tauri::menu::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Runtime};
-use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Emitter, Runtime};
 
-// 应用菜单项
+// 应用菜单项（界面已全部汉化）
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-  let name = &app.package_info().name;
+  let metadata = AboutMetadata {
+    name: Some("eagle-crypto-app".into()),
+    version: Some(env!("CARGO_PKG_VERSION").into()),
+    short_version: Some("0.4".into()),
+    authors: Some(vec!["Eagle Clark".into()]),
+    comments: Some("本地加解密、数字签名、编码与隐写学习工具".into()),
+    copyright: Some("Copyright © 2024-2026 Eagle Clark".into()),
+    license: Some("MIT License".into()),
+    website: Some("https://github.com/EagleClark/eagle-crypto-app".into()),
+    website_label: Some("项目主页".into()),
+    credits: Some("使用 Tauri、Rust、Next.js、Ant Design 与 @noble 构建".into()),
+    icon: None,
+  };
 
-  // 应用主菜单
-  let app_menu = Submenu::with_items(
+  let file_menu = Submenu::with_items(
     app,
-    name,
+    "文件",
+    true,
+    &[&PredefinedMenuItem::quit(app, Some("退出"))?],
+  )?;
+
+  let edit_menu = Submenu::with_items(
+    app,
+    "编辑",
     true,
     &[
-      &PredefinedMenuItem::about(app, Some("About"), Some(AboutMetadata::default()))?,
+      &PredefinedMenuItem::undo(app, Some("撤销"))?,
+      &PredefinedMenuItem::redo(app, Some("重做"))?,
       &PredefinedMenuItem::separator(app)?,
-      &PredefinedMenuItem::hide(app, Some("Hide"))?,
-      &PredefinedMenuItem::minimize(app, Some("Minimize"))?,
-      &PredefinedMenuItem::maximize(app, Some("Maximize"))?,
-      &PredefinedMenuItem::separator(app)?,
-      &PredefinedMenuItem::quit(app, Some("Quit"))?,
+      &PredefinedMenuItem::cut(app, Some("剪切"))?,
+      &PredefinedMenuItem::copy(app, Some("复制"))?,
+      &PredefinedMenuItem::paste(app, Some("粘贴"))?,
+      &PredefinedMenuItem::select_all(app, Some("全选"))?,
     ],
   )?;
 
-  // 作者菜单（自定义菜单）
-  let author_menu = Submenu::with_items(
+  let window_menu = Submenu::with_items(
     app,
-    "About",
+    "窗口",
     true,
     &[
-      &MenuItem::with_id(app, "project", "About project", true, None::<&str>)?,
-      &MenuItem::with_id(app, "author", "About author", true, None::<&str>)?,
+      &PredefinedMenuItem::minimize(app, Some("最小化"))?,
+      &PredefinedMenuItem::maximize(app, Some("最大化"))?,
+      &PredefinedMenuItem::separator(app)?,
+      &PredefinedMenuItem::close_window(app, Some("关闭窗口"))?,
     ],
   )?;
 
-  Menu::with_items(app, &[&app_menu, &author_menu])
+  let about_project = MenuItem::with_id(app, "project", "关于项目", true, None::<&str>)?;
+  let about_author = MenuItem::with_id(app, "author", "关于作者", true, None::<&str>)?;
+
+  let help_menu = Submenu::with_items(
+    app,
+    "帮助",
+    true,
+    &[
+      &about_project,
+      &about_author,
+      &PredefinedMenuItem::separator(app)?,
+      &PredefinedMenuItem::about(app, Some("关于本应用"), Some(metadata))?,
+    ],
+  )?;
+
+  Menu::with_items(app, &[&file_menu, &edit_menu, &window_menu, &help_menu])
 }
 
-// 应用菜单处理事件
+// 应用菜单处理事件：通知前端打开可复制链接的弹窗
 pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
   match event.id().as_ref() {
     "project" => {
-      app
-        .dialog()
-        .message("https://github.com/EagleClark/eagle-crypto-app")
-        .title("Project address")
-        .show(|_| {});
+      let _ = app.emit("about-dialog", "project");
     }
     "author" => {
-      app
-        .dialog()
-        .message("https://eagle90.com")
-        .title("Eagle Clark's Blog")
-        .show(|_| {});
+      let _ = app.emit("about-dialog", "author");
     }
     _ => {}
   }

@@ -1,9 +1,11 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod crypto;
 mod menu;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use crypto::signature::{signature_generate_keypair, signature_sign, signature_verify};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
@@ -12,17 +14,29 @@ use std::time::{SystemTime, UNIX_EPOCH};
 fn main() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_opener::init())
     .menu(menu::build)
     .on_menu_event(menu::handle_event)
-    .invoke_handler(tauri::generate_handler![read_file_base64, write_file_base64])
+    .invoke_handler(tauri::generate_handler![
+      read_file_base64,
+      write_file_base64,
+      crypto_encrypt_text,
+      crypto_decrypt_text,
+      crypto_encrypt_bytes,
+      crypto_decrypt_bytes,
+      crypto_encrypt_file,
+      crypto_decrypt_file,
+      signature_generate_keypair,
+      signature_sign,
+      signature_verify
+    ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
 }
 
 /// 读取文件并以标准 Base64 返回。
 ///
-/// 文件加解密逻辑位于前端（`app/lib/crypto`），Rust 侧只负责可靠的本地文件读写，
-/// 这样浏览器预览、单元测试与桌面端可以使用同一套算法实现。
+/// 通用文件读取命令（用于图片等非加密场景，以及兼容旧的前端调用）。
 #[tauri::command]
 fn read_file_base64(path: String) -> Result<String, String> {
   let bytes = fs::read(&path).map_err(|error| format!("无法读取文件 {path}：{error}"))?;
@@ -41,7 +55,7 @@ fn write_file_base64(path: String, contents: String) -> Result<(), String> {
     .map_err(|error| format!("无法写入文件 {path}：{error}"))
 }
 
-fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
   let file_name = path.file_name().ok_or_else(|| {
     std::io::Error::new(std::io::ErrorKind::InvalidInput, "保存路径缺少文件名")
   })?;
@@ -85,6 +99,54 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
   }
 
   result
+}
+
+#[tauri::command]
+fn crypto_encrypt_text(algorithm_id: String, plain: String, key: String) -> Result<String, String> {
+  crypto::encrypt_text(&algorithm_id, &plain, &key)
+}
+
+#[tauri::command]
+fn crypto_decrypt_text(algorithm_id: String, cipher: String, key: String) -> Result<String, String> {
+  crypto::decrypt_text(&algorithm_id, &cipher, &key)
+}
+
+#[tauri::command]
+fn crypto_encrypt_bytes(algorithm_id: String, data: String, key: String) -> Result<String, String> {
+  let bytes = STANDARD
+    .decode(data.as_bytes())
+    .map_err(|_| "文件内容不是有效的 Base64".to_string())?;
+  let encrypted = crypto::encrypt_bytes(&algorithm_id, &bytes, &key)?;
+  Ok(STANDARD.encode(encrypted))
+}
+
+#[tauri::command]
+fn crypto_decrypt_bytes(algorithm_id: String, data: String, key: String) -> Result<String, String> {
+  let bytes = STANDARD
+    .decode(data.as_bytes())
+    .map_err(|_| "文件内容不是有效的 Base64".to_string())?;
+  let decrypted = crypto::decrypt_bytes(&algorithm_id, &bytes, &key)?;
+  Ok(STANDARD.encode(decrypted))
+}
+
+#[tauri::command]
+fn crypto_encrypt_file(
+  algorithm_id: String,
+  key: String,
+  input_path: String,
+  output_path: String,
+) -> Result<(), String> {
+  crypto::encrypt_file(&algorithm_id, &key, &input_path, &output_path)
+}
+
+#[tauri::command]
+fn crypto_decrypt_file(
+  algorithm_id: String,
+  key: String,
+  input_path: String,
+  output_path: String,
+) -> Result<(), String> {
+  crypto::decrypt_file(&algorithm_id, &key, &input_path, &output_path)
 }
 
 #[cfg(test)]

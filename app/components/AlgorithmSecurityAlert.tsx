@@ -2,10 +2,16 @@
 
 import React from 'react';
 import { Alert, Space } from 'antd';
-import type { AlgorithmMeta } from '../lib/crypto/types';
 import SecurityBadge from './SecurityBadge';
 
-export default function AlgorithmSecurityAlert({ algorithm }: { algorithm: AlgorithmMeta }) {
+export interface SecurityInfo {
+  name: string;
+  secure: boolean;
+  securityNote: string;
+  description: string;
+}
+
+export default function AlgorithmSecurityAlert({ algorithm }: { algorithm: SecurityInfo }) {
   return (
     <Alert
       data-testid="algorithm-security-alert"

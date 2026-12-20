@@ -57,15 +57,16 @@ describe('文件加解密页面', () => {
       expect((screen.getByTestId('selected-file-name') as HTMLInputElement).value).toContain('note.txt'),
     );
 
-    await chooseAlgorithm(user, 'file-algorithm-select', 'Base64 编码（不安全）');
+    await chooseAlgorithm(user, 'file-algorithm-select', 'AES-256-CBC（无认证）（不安全）');
     expect(screen.getByTestId('security-tag')).toHaveTextContent('不安全');
-    expect(screen.getByTestId('file-crypto-key')).toBeDisabled();
+    expect(screen.getByTestId('file-crypto-key')).toBeEnabled();
+    await user.type(screen.getByTestId('file-crypto-key'), 'integration-file-password');
 
     await user.click(screen.getByTestId('file-crypto-encrypt'));
     await waitFor(() => expect(capturedBlobs.length).toBe(1));
 
     const encryptedBytes = new Uint8Array(await capturedBlobs[0].arrayBuffer());
-    expect(Array.from(decryptBytes('base64', encryptedBytes, ''))).toEqual(
+    expect(Array.from(decryptBytes('aes-256-cbc', encryptedBytes, 'integration-file-password'))).toEqual(
       Array.from(new TextEncoder().encode(content)),
     );
 
@@ -78,8 +79,9 @@ describe('文件加解密页面', () => {
       expect((screen.getByTestId('selected-file-name') as HTMLInputElement).value).toContain('note.txt.enc'),
     );
 
+    await user.type(screen.getByTestId('file-crypto-key'), 'integration-file-password');
     await user.click(screen.getByTestId('file-crypto-decrypt'));
-    await waitFor(() => expect(capturedBlobs.length).toBe(2));
+    await waitFor(() => expect(capturedBlobs.length).toBe(2), { timeout: 15_000 });
 
     const decryptedBytes = new Uint8Array(await capturedBlobs[1].arrayBuffer());
     expect(new TextDecoder().decode(decryptedBytes)).toBe(content);
