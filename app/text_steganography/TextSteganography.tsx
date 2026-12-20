@@ -104,7 +104,7 @@ export default function TextSteganography() {
           <Form.Item label="请输入明文文本">
             <TextArea
               placeholder="请输入..."
-              rows={1}
+              rows={2}
               value={yourText}
               data-testid="text-stego-carrier"
               onChange={$event => handleTextChange($event, 'yourText')}
@@ -113,7 +113,7 @@ export default function TextSteganography() {
           <Form.Item label="请输入要隐写的文本">
             <TextArea
               placeholder="请输入..."
-              rows={1}
+              rows={2}
               value={secretText}
               data-testid="text-stego-secret"
               onChange={$event => handleTextChange($event, 'secretText')}
@@ -122,7 +122,7 @@ export default function TextSteganography() {
           <Form.Item label="生成的隐写文本">
               <TextArea
                 placeholder="隐写结果在此显示..."
-                rows={1}
+                rows={2}
                 value={resultText}
                 data-testid="text-stego-result"
                 onChange={$event => handleTextChange($event, 'resultText')}
@@ -149,7 +149,7 @@ export default function TextSteganography() {
           <Form.Item label="请输入要反隐写的文本">
             <TextArea
               placeholder="请输入..."
-              rows={1}
+              rows={2}
               value={steganographyText}
               data-testid="text-stego-input"
               onChange={$event => handleTextChange($event, 'steganographyText')}
@@ -158,7 +158,7 @@ export default function TextSteganography() {
           <Form.Item label="隐写的文本">
               <TextArea
                 placeholder="反隐写结果在此显示..."
-                rows={1}
+                rows={2}
                 value={hiddenText}
                 data-testid="text-stego-hidden"
                 onChange={$event => handleTextChange($event, 'hiddenText')}

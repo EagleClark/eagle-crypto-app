@@ -39,7 +39,7 @@ function keyFor(algorithmId: string): string {
 
 const textAlgorithms = listAlgorithmMeta({ textMode: true });
 const fileAlgorithms = listAlgorithmMeta({ fileMode: true });
-const secureIds = ['aes-256-gcm', 'xchacha20-poly1305', 'aes-256-cbc-hmac'];
+const secureIds = ['aes-256-gcm', 'xchacha20-poly1305', 'aes-256-cbc-hmac', 'sm4-cbc-hmac'];
 
 describe('算法注册表与安全分级', () => {
   it('所有算法都有唯一 id、描述与安全说明', () => {

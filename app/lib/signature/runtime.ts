@@ -1,9 +1,10 @@
 import { CryptoError } from '../crypto/errors';
 import { isTauriRuntime } from '../platform/fileIo';
+import { normalizeSignatureKey } from '../crypto/keyFormats';
 import {
-  generateSignatureKeyPair,
-  signMessage,
-  verifyMessage,
+  generateSignatureKeyPairAsync,
+  signMessageAsync,
+  verifyMessageAsync,
   type SignatureKeyPair,
 } from './index';
 
@@ -26,7 +27,7 @@ export async function generateSignatureKeyPairRuntime(algorithmId: string): Prom
     return invokeSignature<SignatureKeyPair>('signature_generate_keypair', { algorithmId });
   }
 
-  return generateSignatureKeyPair(algorithmId);
+  return generateSignatureKeyPairAsync(algorithmId);
 }
 
 export async function signMessageRuntime(
@@ -34,11 +35,17 @@ export async function signMessageRuntime(
   privateKey: string,
   message: string,
 ): Promise<string> {
+  const normalizedKey = normalizeSignatureKey(algorithmId, 'private', privateKey);
+
   if (isTauriRuntime()) {
-    return invokeSignature<string>('signature_sign', { algorithmId, privateKey, message });
+    return invokeSignature<string>('signature_sign', {
+      algorithmId,
+      privateKey: normalizedKey,
+      message,
+    });
   }
 
-  return signMessage(algorithmId, privateKey, message);
+  return signMessageAsync(algorithmId, normalizedKey, message);
 }
 
 export async function verifyMessageRuntime(
@@ -47,14 +54,16 @@ export async function verifyMessageRuntime(
   message: string,
   signature: string,
 ): Promise<boolean> {
+  const normalizedKey = normalizeSignatureKey(algorithmId, 'public', publicKey);
+
   if (isTauriRuntime()) {
     return invokeSignature<boolean>('signature_verify', {
       algorithmId,
-      publicKey,
+      publicKey: normalizedKey,
       message,
       signature,
     });
   }
 
-  return verifyMessage(algorithmId, publicKey, message, signature);
+  return verifyMessageAsync(algorithmId, normalizedKey, message, signature);
 }

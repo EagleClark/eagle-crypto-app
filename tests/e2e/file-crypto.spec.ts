@@ -4,7 +4,7 @@ import { selectAlgorithm } from './helpers';
 
 test.describe('文件加解密', () => {
   test('AES-256-GCM 加密、错误口令提示与解密还原', async ({ page }, testInfo) => {
-    await page.goto('/file_crypto', { waitUntil: 'networkidle' });
+    await page.goto('/file_crypto');
 
     const sourceBytes = Buffer.concat([
       Buffer.from('eagle file crypto e2e 你好\n'),
@@ -13,7 +13,7 @@ test.describe('文件加解密', () => {
     const sourcePath = testInfo.outputPath('source.bin');
     await fs.writeFile(sourcePath, sourceBytes);
 
-    const input = page.locator('input[type="file"]').first();
+    const input = page.locator('#file-crypto-input');
     const keyInput = page.getByTestId('file-crypto-key');
     const password = 'e2e-file-password';
 
@@ -50,7 +50,7 @@ test.describe('文件加解密', () => {
   });
 
   test('不安全算法明确标记为不安全（AES-256-CBC）且可往返', async ({ page }, testInfo) => {
-    await page.goto('/file_crypto', { waitUntil: 'networkidle' });
+    await page.goto('/file_crypto');
 
     await selectAlgorithm(page, 'file-algorithm-select', 'AES-256-CBC（无认证）（不安全）');
     await expect(page.getByTestId('security-tag')).toHaveText('不安全');
@@ -60,7 +60,7 @@ test.describe('文件加解密', () => {
     const content = 'base64 file e2e content';
     const sourcePath = testInfo.outputPath('plain.txt');
     await fs.writeFile(sourcePath, content);
-    const input = page.locator('input[type="file"]').first();
+    const input = page.locator('#file-crypto-input');
 
     await input.setInputFiles(sourcePath);
     await expect(page.getByTestId('selected-file-name')).toHaveValue(/plain\.txt/);
@@ -82,5 +82,41 @@ test.describe('文件加解密', () => {
     await decryptedDownload.saveAs(decryptedPath);
 
     expect(await fs.readFile(decryptedPath, 'utf8')).toBe(content);
+  });
+
+  test('SM2 非对称文件加密与解密往返', async ({ page }, testInfo) => {
+    await page.goto('/file_crypto');
+
+    await selectAlgorithm(page, 'file-algorithm-select', 'SM2（国密）（安全）');
+    await expect(page.getByTestId('security-tag')).toHaveText('安全');
+
+    await page.getByTestId('file-crypto-generate-keypair').click();
+    await expect(page.getByTestId('file-crypto-public-key')).toHaveValue(/^04[0-9a-f]{128}$/);
+    await expect(page.getByTestId('file-crypto-private-key')).toHaveValue(/^[0-9a-f]{64}$/);
+
+    const content = Buffer.from('SM2 file e2e 你好\n' + 'x'.repeat(600), 'utf8');
+    const sourcePath = testInfo.outputPath('sm2-source.bin');
+    await fs.writeFile(sourcePath, content);
+    const input = page.locator('#file-crypto-input');
+
+    await input.setInputFiles(sourcePath);
+    await expect(page.getByTestId('selected-file-name')).toHaveValue(/sm2-source\.bin/);
+
+    const encryptDownloadPromise = page.waitForEvent('download');
+    await page.getByTestId('file-crypto-encrypt').click();
+    const encryptedDownload = await encryptDownloadPromise;
+    const encryptedPath = testInfo.outputPath('sm2-source.bin.enc');
+    await encryptedDownload.saveAs(encryptedPath);
+
+    await input.setInputFiles(encryptedPath);
+    await expect(page.getByTestId('selected-file-name')).toHaveValue(/sm2-source\.bin\.enc/);
+
+    const decryptDownloadPromise = page.waitForEvent('download');
+    await page.getByTestId('file-crypto-decrypt').click();
+    const decryptedDownload = await decryptDownloadPromise;
+    const decryptedPath = testInfo.outputPath('sm2-decrypted.bin');
+    await decryptedDownload.saveAs(decryptedPath);
+
+    expect(await fs.readFile(decryptedPath)).toEqual(content);
   });
 });

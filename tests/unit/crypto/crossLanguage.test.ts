@@ -4,7 +4,8 @@ import {
   decryptBytes,
   decryptText,
 } from '@/app/lib/crypto';
-import { verifyMessage } from '@/app/lib/signature';
+import { decryptTextRuntime } from '@/app/lib/crypto/runtime';
+import { verifyMessageAsync } from '@/app/lib/signature';
 import fixtures from '../../fixtures/cross-language.json';
 
 describe('Rust 与 TypeScript 跨语言兼容', () => {
@@ -24,12 +25,22 @@ describe('Rust 与 TypeScript 跨语言兼容', () => {
     );
   });
 
-  it('TypeScript 可以验证 Rust 生成的签名', () => {
-    for (const [algorithmId, item] of Object.entries(fixtures.signatures.rustToTs)) {
+  it('TypeScript 可以解密 Rust 生成的非对称密文', async () => {
+    for (const [algorithmId, item] of Object.entries(fixtures.asymmetric.rustToTs)) {
+      const privateKey = new TextDecoder().decode(base64Decode(item.privateKeyBase64));
       expect(
-        verifyMessage(
+        await decryptTextRuntime(algorithmId, item.ciphertext, privateKey),
+      ).toBe(fixtures.asymmetric.message);
+    }
+  });
+
+  it('TypeScript 可以验证 Rust 生成的签名', async () => {
+    for (const [algorithmId, item] of Object.entries(fixtures.signatures.rustToTs)) {
+      const publicKey = new TextDecoder().decode(base64Decode(item.publicKeyBase64));
+      expect(
+        await verifyMessageAsync(
           algorithmId,
-          item.publicKey,
+          publicKey,
           fixtures.signatures.message,
           item.signature,
         ),

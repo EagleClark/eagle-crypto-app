@@ -1,11 +1,21 @@
 import { CryptoError } from './errors';
-import { base64Decode, base64Encode } from './bytes';
+import { base64Decode, base64Encode, bytesToUtf8, utf8ToBytes } from './bytes';
 import {
   decryptBytes,
   decryptText,
   encryptBytes,
   encryptText,
+  decodeEnvelope,
+  encodeEnvelope,
 } from './engine';
+import {
+  decryptAsymmetricPayload,
+  encryptAsymmetricPayload,
+  generateAsymmetricKeyPair,
+  isAsymmetricEncryptionAlgorithm,
+} from './asymmetric';
+import { getEncryptionAlgorithmMeta } from './catalog';
+import { normalizeEncryptionKey } from './keyFormats';
 import { isTauriRuntime } from '../platform/fileIo';
 
 async function invokeCrypto<T>(command: string, args: Record<string, unknown>): Promise<T> {
@@ -22,11 +32,54 @@ async function invokeCrypto<T>(command: string, args: Record<string, unknown>): 
   }
 }
 
+function algorithmMismatch(actualAlgorithmId: string): CryptoError {
+  let name = actualAlgorithmId;
+
+  try {
+    name = getEncryptionAlgorithmMeta(actualAlgorithmId).name;
+  } catch {
+    // 保留原始 id
+  }
+
+  return new CryptoError(`密文使用的算法是「${name}」，请在算法列表中选择对应算法`);
+}
+
+function parseAsymmetricTextCipher(algorithmId: string, cipher: string): Uint8Array {
+  let envelope;
+
+  try {
+    envelope = decodeEnvelope(base64Decode(cipher.trim()));
+  } catch {
+    throw new CryptoError('密文不是有效的 Base64 文本');
+  }
+
+  if (!envelope) {
+    throw new CryptoError('密文格式无效：不是本应用生成的密文，或内容已损坏');
+  }
+
+  if (envelope.algorithmId !== algorithmId) {
+    throw algorithmMismatch(envelope.algorithmId);
+  }
+
+  return envelope.payload;
+}
+
 export async function encryptTextRuntime(
   algorithmId: string,
   plain: string,
   key: string,
 ): Promise<string> {
+  if (isAsymmetricEncryptionAlgorithm(algorithmId)) {
+    const normalizedKey = normalizeEncryptionKey(algorithmId, 'public', key);
+
+    if (isTauriRuntime()) {
+      return invokeCrypto<string>('crypto_encrypt_text', { algorithmId, plain, key: normalizedKey });
+    }
+
+    const payload = await encryptAsymmetricPayload(algorithmId, utf8ToBytes(plain), normalizedKey);
+    return base64Encode(encodeEnvelope(algorithmId, payload));
+  }
+
   if (isTauriRuntime()) {
     return invokeCrypto<string>('crypto_encrypt_text', { algorithmId, plain, key });
   }
@@ -39,6 +92,22 @@ export async function decryptTextRuntime(
   cipher: string,
   key: string,
 ): Promise<string> {
+  if (isAsymmetricEncryptionAlgorithm(algorithmId)) {
+    const normalizedKey = normalizeEncryptionKey(algorithmId, 'private', key);
+
+    if (isTauriRuntime()) {
+      return invokeCrypto<string>('crypto_decrypt_text', {
+        algorithmId,
+        cipher,
+        key: normalizedKey,
+      });
+    }
+
+    const payload = parseAsymmetricTextCipher(algorithmId, cipher);
+    const plain = await decryptAsymmetricPayload(algorithmId, payload, normalizedKey);
+    return bytesToUtf8(plain);
+  }
+
   if (isTauriRuntime()) {
     return invokeCrypto<string>('crypto_decrypt_text', { algorithmId, cipher, key });
   }
@@ -51,6 +120,22 @@ export async function encryptBytesRuntime(
   plain: Uint8Array,
   key: string,
 ): Promise<Uint8Array> {
+  if (isAsymmetricEncryptionAlgorithm(algorithmId)) {
+    const normalizedKey = normalizeEncryptionKey(algorithmId, 'public', key);
+
+    if (isTauriRuntime()) {
+      const encoded = await invokeCrypto<string>('crypto_encrypt_bytes', {
+        algorithmId,
+        data: base64Encode(plain),
+        key: normalizedKey,
+      });
+      return base64Decode(encoded);
+    }
+
+    const payload = await encryptAsymmetricPayload(algorithmId, plain, normalizedKey);
+    return encodeEnvelope(algorithmId, payload);
+  }
+
   if (isTauriRuntime()) {
     const encoded = await invokeCrypto<string>('crypto_encrypt_bytes', {
       algorithmId,
@@ -68,6 +153,31 @@ export async function decryptBytesRuntime(
   cipher: Uint8Array,
   key: string,
 ): Promise<Uint8Array> {
+  if (isAsymmetricEncryptionAlgorithm(algorithmId)) {
+    const normalizedKey = normalizeEncryptionKey(algorithmId, 'private', key);
+
+    if (isTauriRuntime()) {
+      const encoded = await invokeCrypto<string>('crypto_decrypt_bytes', {
+        algorithmId,
+        data: base64Encode(cipher),
+        key: normalizedKey,
+      });
+      return base64Decode(encoded);
+    }
+
+    const envelope = decodeEnvelope(cipher);
+
+    if (!envelope) {
+      throw new CryptoError('密文格式无效：不是本应用生成的密文，或文件已损坏');
+    }
+
+    if (envelope.algorithmId !== algorithmId) {
+      throw algorithmMismatch(envelope.algorithmId);
+    }
+
+    return decryptAsymmetricPayload(algorithmId, envelope.payload, normalizedKey);
+  }
+
   if (isTauriRuntime()) {
     const encoded = await invokeCrypto<string>('crypto_decrypt_bytes', {
       algorithmId,
@@ -90,9 +200,13 @@ export async function encryptFileRuntime(
     throw new CryptoError('浏览器模式不支持按路径加密文件');
   }
 
+  const normalizedKey = isAsymmetricEncryptionAlgorithm(algorithmId)
+    ? normalizeEncryptionKey(algorithmId, 'public', key)
+    : key;
+
   await invokeCrypto<void>('crypto_encrypt_file', {
     algorithmId,
-    key,
+    key: normalizedKey,
     inputPath,
     outputPath,
   });
@@ -108,10 +222,26 @@ export async function decryptFileRuntime(
     throw new CryptoError('浏览器模式不支持按路径解密文件');
   }
 
+  const normalizedKey = isAsymmetricEncryptionAlgorithm(algorithmId)
+    ? normalizeEncryptionKey(algorithmId, 'private', key)
+    : key;
+
   await invokeCrypto<void>('crypto_decrypt_file', {
     algorithmId,
-    key,
+    key: normalizedKey,
     inputPath,
     outputPath,
   });
+}
+
+export async function generateEncryptionKeyPairRuntime(
+  algorithmId: string,
+): Promise<{ publicKey: string; privateKey: string }> {
+  if (isTauriRuntime()) {
+    return invokeCrypto<{ publicKey: string; privateKey: string }>('crypto_generate_keypair', {
+      algorithmId,
+    });
+  }
+
+  return generateAsymmetricKeyPair(algorithmId);
 }

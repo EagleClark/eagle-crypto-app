@@ -26,6 +26,7 @@ fn main() {
       crypto_decrypt_bytes,
       crypto_encrypt_file,
       crypto_decrypt_file,
+      crypto_generate_keypair,
       signature_generate_keypair,
       signature_sign,
       signature_verify
@@ -147,6 +148,11 @@ fn crypto_decrypt_file(
   output_path: String,
 ) -> Result<(), String> {
   crypto::decrypt_file(&algorithm_id, &key, &input_path, &output_path)
+}
+
+#[tauri::command]
+fn crypto_generate_keypair(algorithm_id: String) -> Result<crypto::CryptoKeyPair, String> {
+  crypto::generate_keypair(&algorithm_id)
 }
 
 #[cfg(test)]

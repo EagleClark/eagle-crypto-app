@@ -7,16 +7,18 @@ import { Alert, Button, Card, Form, Input, message, Spin, Typography, Upload } f
 import AlgorithmDirectory from '../components/AlgorithmDirectory';
 import AlgorithmSecurityAlert from '../components/AlgorithmSecurityAlert';
 import AlgorithmSelect from '../components/AlgorithmSelect';
+import AsymmetricKeyFields from '../components/AsymmetricKeyFields';
+import { CryptoError } from '../lib/crypto';
 import {
-  CryptoError,
-  getAlgorithmMeta,
-  listAlgorithmMeta,
-} from '../lib/crypto';
+  getEncryptionAlgorithmMeta,
+  listEncryptionAlgorithms,
+} from '../lib/crypto/catalog';
 import {
   decryptBytesRuntime,
   decryptFileRuntime,
   encryptBytesRuntime,
   encryptFileRuntime,
+  generateEncryptionKeyPairRuntime,
 } from '../lib/crypto/runtime';
 import {
   buildOutputFileName,
@@ -31,8 +33,7 @@ import {
 
 const { Dragger } = Upload;
 
-const FILE_ALGORITHMS = listAlgorithmMeta({ fileMode: true })
-  .filter((algorithm) => algorithm.category !== 'encoding');
+const FILE_ALGORITHMS = listEncryptionAlgorithms({ fileMode: true });
 const DEFAULT_ALGORITHM = 'aes-256-gcm';
 const FILE_INPUT_ID = 'file-crypto-input';
 
@@ -42,8 +43,12 @@ export default function FileCrypto() {
   const [selectedFile, setSelectedFile] = useState<PickedFile | null>(null);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [secretKey, setSecretKey] = useState('');
+  const [publicKey, setPublicKey] = useState('');
+  const [privateKey, setPrivateKey] = useState('');
+  const [generating, setGenerating] = useState(false);
   const [spinning, setSpinning] = useState(false);
-  const algorithm = useMemo(() => getAlgorithmMeta(algorithmId), [algorithmId]);
+  const algorithm = useMemo(() => getEncryptionAlgorithmMeta(algorithmId), [algorithmId]);
+  const isAsymmetric = algorithm.keyType === 'keypair';
 
   const applyPickedFile = useCallback((file: PickedFile) => {
     setSelectedFile(file);
@@ -55,13 +60,30 @@ export default function FileCrypto() {
     setFileList([]);
   }, []);
 
+  const handleGenerateKeyPair = async () => {
+    setGenerating(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    try {
+      const keyPair = await generateEncryptionKeyPairRuntime(algorithmId);
+      setPublicKey(keyPair.publicKey);
+      setPrivateKey(keyPair.privateKey);
+      messageApi.success('密钥对已生成');
+    } catch (error) {
+      messageApi.error(
+        error instanceof CryptoError || error instanceof Error ? error.message : '生成密钥对失败',
+      );
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   const handlePickFile = async () => {
     if (spinning) {
       return;
     }
 
     if (!isTauriRuntime()) {
-      // 浏览器预览 / E2E：触发 Upload 内部的隐藏文件输入框。
       document.getElementById(FILE_INPUT_ID)?.click();
       return;
     }
@@ -145,11 +167,23 @@ export default function FileCrypto() {
       return;
     }
 
-    if (algorithm.keyRequired && secretKey.length === 0) {
+    if (isAsymmetric) {
+      if (mode === 'encrypt' && publicKey.trim().length === 0) {
+        messageApi.error('请输入公钥或证书');
+        return;
+      }
+      if (mode === 'decrypt' && privateKey.trim().length === 0) {
+        messageApi.error('请输入私钥');
+        return;
+      }
+    } else if (algorithm.keyRequired && secretKey.length === 0) {
       messageApi.error('密钥不能为空');
       return;
     }
 
+    const operationKey = isAsymmetric
+      ? (mode === 'encrypt' ? publicKey : privateKey)
+      : secretKey;
     const suggestedName = buildOutputFileName(selectedFile.name, mode);
     let tauriOutputPath: string | null = null;
 
@@ -169,9 +203,9 @@ export default function FileCrypto() {
       if (isTauriRuntime() && selectedFile.path && tauriOutputPath) {
         // 桌面端：Rust 直接读取源文件、加解密并原子写入目标文件，避免大文件 Base64 往返。
         if (mode === 'encrypt') {
-          await encryptFileRuntime(algorithmId, secretKey, selectedFile.path, tauriOutputPath);
+          await encryptFileRuntime(algorithmId, operationKey, selectedFile.path, tauriOutputPath);
         } else {
-          await decryptFileRuntime(algorithmId, secretKey, selectedFile.path, tauriOutputPath);
+          await decryptFileRuntime(algorithmId, operationKey, selectedFile.path, tauriOutputPath);
         }
         saved = true;
       } else {
@@ -180,8 +214,8 @@ export default function FileCrypto() {
         }
 
         const result = mode === 'encrypt'
-          ? await encryptBytesRuntime(algorithmId, selectedFile.bytes, secretKey)
-          : await decryptBytesRuntime(algorithmId, selectedFile.bytes, secretKey);
+          ? await encryptBytesRuntime(algorithmId, selectedFile.bytes, operationKey)
+          : await decryptBytesRuntime(algorithmId, selectedFile.bytes, operationKey);
 
         const savedPath = await saveBytes(result, suggestedName);
         saved = savedPath !== null;
@@ -193,7 +227,10 @@ export default function FileCrypto() {
             ? `加密成功，请妥善保管密钥（${algorithm.name}）`
             : '解密成功',
         );
-        setSecretKey('');
+
+        if (!isAsymmetric) {
+          setSecretKey('');
+        }
       }
     } catch (error) {
       messageApi.error(
@@ -207,29 +244,29 @@ export default function FileCrypto() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1680px]">
+    <div className="app-page">
       {contextHolder}
       <Spin spinning={spinning} fullscreen description="文件处理中......" />
-      <div className="space-y-4">
-        <Alert
-          type="info"
-          showIcon
-          title="文件加密 / 解密"
-          description="点击或拖拽文件到下方区域，选择算法并输入口令即可加密 / 解密。桌面端由 Rust 直接处理文件内容；Base64、Hex 等编码功能已移至「编码」页面。"
-        />
+      <Alert
+        type="info"
+        showIcon
+        title="文件加密 / 解密"
+        description="点击或拖拽文件到下方区域，选择算法并输入口令 / 密钥即可加密或解密。桌面端由 Rust 直接处理文件内容；Base64、Hex 等编码功能已移至「编码」页面。"
+      />
 
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-          <Card title="选择文件并处理">
-            <Form layout="vertical">
-              <Form.Item label="加解密算法">
-                <AlgorithmSelect
-                  algorithms={FILE_ALGORITHMS}
-                  value={algorithmId}
-                  onChange={setAlgorithmId}
-                  testId="file-algorithm-select"
-                />
-              </Form.Item>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+        <Card title="选择文件并处理" className="app-card">
+          <Form layout="vertical">
+            <Form.Item label="加解密算法">
+              <AlgorithmSelect
+                algorithms={FILE_ALGORITHMS}
+                value={algorithmId}
+                onChange={setAlgorithmId}
+                testId="file-algorithm-select"
+              />
+            </Form.Item>
 
+            {!isAsymmetric && (
               <Form.Item label="密钥 / 口令">
                 <Input.Password
                   size="large"
@@ -244,102 +281,115 @@ export default function FileCrypto() {
                   onChange={(event) => setSecretKey(event.currentTarget.value)}
                 />
               </Form.Item>
+            )}
 
-              <Form.Item label="待处理文件">
-                <div
-                  className="h-44"
-                  onClick={handlePickFile}
-                  data-testid="file-drop-zone"
+            {isAsymmetric && (
+              <AsymmetricKeyFields
+                algorithm={algorithm}
+                publicKey={publicKey}
+                privateKey={privateKey}
+                onPublicKeyChange={setPublicKey}
+                onPrivateKeyChange={setPrivateKey}
+                onGenerateKeyPair={() => void handleGenerateKeyPair()}
+                generating={generating}
+                testIdPrefix="file-crypto"
+              />
+            )}
+
+            <Form.Item label="待处理文件">
+              <div
+                className="h-44"
+                onClick={handlePickFile}
+                data-testid="file-drop-zone"
+              >
+                <Dragger {...draggerProps}>
+                  <p className="ant-upload-drag-icon">
+                    <InboxOutlined />
+                  </p>
+                  <p className="ant-upload-text">
+                    点击此区域或者拖拽文件到窗口以进行文件加密 / 解密
+                  </p>
+                  <p className="ant-upload-hint">
+                    支持任意文件 · 当前算法：{algorithm.name}
+                  </p>
+                </Dragger>
+              </div>
+            </Form.Item>
+
+            <Form.Item label="已选择的文件">
+              <div className="flex gap-2">
+                <Input
+                  readOnly
+                  placeholder="请选择文件"
+                  size="large"
+                  value={
+                    selectedFile
+                      ? `${selectedFile.name}${
+                        selectedFile.bytes
+                          ? `（${selectedFile.bytes.length} 字节）`
+                          : '（桌面端由 Rust 直接读写）'
+                      }`
+                      : ''
+                  }
+                  data-testid="selected-file-name"
+                />
+                <Button
+                  size="large"
+                  disabled={!selectedFile || spinning}
+                  data-testid="file-crypto-clear"
+                  onClick={clearPickedFile}
                 >
-                  <Dragger {...draggerProps}>
-                    <p className="ant-upload-drag-icon">
-                      <InboxOutlined />
-                    </p>
-                    <p className="ant-upload-text">
-                      点击此区域或者拖拽文件到窗口以进行文件加密 / 解密
-                    </p>
-                    <p className="ant-upload-hint">
-                      支持任意文件 · 当前算法：{algorithm.name}
-                    </p>
-                  </Dragger>
-                </div>
-              </Form.Item>
+                  清除
+                </Button>
+              </div>
+            </Form.Item>
 
-              <Form.Item label="已选择的文件">
-                <div className="flex gap-2">
-                  <Input
-                    readOnly
-                    placeholder="请选择文件"
-                    size="large"
-                    value={
-                      selectedFile
-                        ? `${selectedFile.name}${
-                          selectedFile.bytes
-                            ? `（${selectedFile.bytes.length} 字节）`
-                            : '（桌面端由 Rust 直接读写）'
-                        }`
-                        : ''
-                    }
-                    data-testid="selected-file-name"
-                  />
-                  <Button
-                    size="large"
-                    disabled={!selectedFile || spinning}
-                    data-testid="file-crypto-clear"
-                    onClick={clearPickedFile}
-                  >
-                    清除
-                  </Button>
-                </div>
-              </Form.Item>
+            <Form.Item style={{ marginBottom: 0 }}>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="primary"
+                  size="large"
+                  className="min-w-32"
+                  loading={spinning}
+                  data-testid="file-crypto-encrypt"
+                  onClick={() => void runOperation('encrypt')}
+                >
+                  加密
+                </Button>
+                <Button
+                  size="large"
+                  className="min-w-32"
+                  loading={spinning}
+                  data-testid="file-crypto-decrypt"
+                  onClick={() => void runOperation('decrypt')}
+                >
+                  解密
+                </Button>
+              </div>
+            </Form.Item>
+          </Form>
+        </Card>
 
-              <Form.Item style={{ marginBottom: 0 }}>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="primary"
-                    size="large"
-                    className="min-w-32"
-                    loading={spinning}
-                    data-testid="file-crypto-encrypt"
-                    onClick={() => void runOperation('encrypt')}
-                  >
-                    加密
-                  </Button>
-                  <Button
-                    size="large"
-                    className="min-w-32"
-                    loading={spinning}
-                    data-testid="file-crypto-decrypt"
-                    onClick={() => void runOperation('decrypt')}
-                  >
-                    解密
-                  </Button>
-                </div>
-              </Form.Item>
-            </Form>
+        <div className="space-y-4">
+          <Card title="算法安全性" className="app-card">
+            <AlgorithmSecurityAlert algorithm={algorithm} />
           </Card>
 
-          <div className="space-y-4">
-            <Card title="算法安全性">
-              <AlgorithmSecurityAlert algorithm={algorithm} />
-            </Card>
-
-            <Card title="性能与安全说明">
-              <Typography.Paragraph style={{ marginBottom: 8 }}>
-                桌面端使用 Rust 实现加解密、数字签名与按路径文件处理，大文件无需在
-                JS 与 Rust 之间来回转换；浏览器预览使用 TypeScript 回退实现，
-                功能与格式保持一致。
-              </Typography.Paragraph>
-              <Typography.Paragraph style={{ marginBottom: 0 }} type="secondary">
-                安全算法使用 PBKDF2-HMAC-SHA512（210,000 次）派生密钥，每次加密生成随机盐与
-                nonce；旧版 v0.3 文件可使用「AES-256-CBC（旧版 v0.3 兼容）」打开。
-              </Typography.Paragraph>
-            </Card>
-          </div>
+          <Card title="性能与安全说明" className="app-card">
+            <Typography.Paragraph style={{ marginBottom: 8 }}>
+              桌面端使用 Rust 实现加解密、数字签名与按路径文件处理，大文件无需在
+              JS 与 Rust 之间来回转换；浏览器预览使用 TypeScript 回退实现，
+              功能与格式保持一致。
+            </Typography.Paragraph>
+            <Typography.Paragraph style={{ marginBottom: 0 }} type="secondary">
+              安全算法使用 PBKDF2-HMAC-SHA512（210,000 次）派生密钥，每次加密生成随机盐与
+              nonce / IV；非对称算法支持 RSA-OAEP 与 SM2，并支持公钥、私钥或 X.509 证书。
+            </Typography.Paragraph>
+          </Card>
         </div>
-
-        <AlgorithmDirectory algorithms={FILE_ALGORITHMS} />
       </div>
+
+      <AlgorithmDirectory algorithms={FILE_ALGORITHMS} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   xchacha20Poly1305,
   xor,
 } from './algorithms/modern';
+import { sm4CbcHmac } from './algorithms/sm4';
 import type { AlgorithmMeta, CipherAlgorithm } from './types';
 
 export const ALGORITHMS: readonly CipherAlgorithm[] = [
@@ -19,6 +20,7 @@ export const ALGORITHMS: readonly CipherAlgorithm[] = [
   aes256Gcm,
   xchacha20Poly1305,
   aes256CbcHmac,
+  sm4CbcHmac,
   // 不安全 / 仅用于教学或兼容
   aes256Cbc,
   aes128Ecb,

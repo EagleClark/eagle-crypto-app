@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
 
 afterEach(() => {
   cleanup();
@@ -41,10 +42,19 @@ if (typeof window !== 'undefined') {
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
   }
 
-  if (!window.crypto?.getRandomValues) {
+  const needsWebCrypto = !window.crypto?.getRandomValues || !window.crypto?.subtle;
+
+  if (needsWebCrypto) {
     Object.defineProperty(window, 'crypto', {
       configurable: true,
-      value: globalThis.crypto,
+      value: webcrypto,
+    });
+  }
+
+  if (!globalThis.crypto?.subtle) {
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: webcrypto,
     });
   }
 }

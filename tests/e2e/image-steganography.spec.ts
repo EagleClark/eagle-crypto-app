@@ -23,7 +23,7 @@ function createPng(
 
 test.describe('图片隐写', () => {
   test('图片隐写并保存，再从反隐写解析并保存还原', async ({ page }, testInfo) => {
-    await page.goto('/image_steganography', { waitUntil: 'networkidle' });
+    await page.goto('/image_steganography');
 
     const carrier = createPng(64, 64, (x, y, channel) =>
       channel === 3 ? 255 : (x * 3 + y * 5 + channel * 17) % 256,

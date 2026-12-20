@@ -1,6 +1,6 @@
 {
   "name": "eagle-crypto-app",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "本地加解密、数字签名、编码与隐写学习工具",
   "license": "MIT",
   "author": "Eagle Clark",
@@ -37,6 +37,7 @@
     "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sm-crypto": "^0.5.9",
     "use-sync-external-store": "^1.7.0",
     "zustand": "^5.1.0"
   },
@@ -48,6 +49,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
+    "@types/sm-crypto": "^0.3.4",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.4",

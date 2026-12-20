@@ -105,4 +105,23 @@ describe('编码页面', () => {
     const decodedBytes = new Uint8Array(await capturedBlobs[1].arrayBuffer());
     expect(new TextDecoder().decode(decodedBytes)).toBe(content);
   });
+
+  it('摘要 / 哈希标签页支持 SHA-256 与 SM3', async () => {
+    const user = userEvent.setup();
+    render(<EncodingPage />);
+
+    await user.click(screen.getByRole('tab', { name: '摘要 / 哈希' }));
+    await user.type(screen.getByTestId('hash-input'), 'abc');
+    await user.click(screen.getByTestId('hash-compute'));
+    expect(screen.getByTestId('hash-output')).toHaveValue(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+
+    await chooseAlgorithm(user, 'hash-select', 'SM3（国密）');
+    await user.click(screen.getByTestId('hash-compute'));
+    expect(screen.getByTestId('hash-output')).toHaveValue(
+      '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+    );
+    expect(screen.queryByTestId('security-tag')).not.toBeInTheDocument();
+  });
 });

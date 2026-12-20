@@ -1,4 +1,4 @@
-export type CipherCategory = 'aead' | 'symmetric' | 'classical' | 'encoding' | 'legacy';
+export type CipherCategory = 'aead' | 'symmetric' | 'asymmetric' | 'classical' | 'encoding' | 'legacy';
 
 /** 所有算法的展示与安全分级元数据。 */
 export interface AlgorithmMeta {

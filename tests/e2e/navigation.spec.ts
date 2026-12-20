@@ -17,33 +17,33 @@ test.describe('导航与主题', () => {
     await expect(content).toHaveClass(/light/);
     await expect(page.getByTestId('file-algorithm-select')).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '文本加密/解密' }).click();
+    await page.getByRole('link', { name: '文本加密/解密' }).click();
     await expect(page).toHaveURL(/\/text_crypto$/);
     await expect(page.getByTestId('text-algorithm-select')).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '数字签名' }).click();
+    await page.getByRole('link', { name: '数字签名' }).click();
     await expect(page).toHaveURL(/\/signature$/);
     await expect(page.getByTestId('signature-algorithm-select')).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '编码' }).click();
+    await page.getByRole('link', { name: /编码/ }).click();
     await expect(page).toHaveURL(/\/encoding$/);
     await expect(page.getByTestId('encoding-select')).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '文本隐写' }).click();
+    await page.getByRole('link', { name: '文本隐写' }).click();
     await expect(page).toHaveURL(/\/text_steganography$/);
     await expect(page.getByTestId('text-stego-carrier')).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '图片隐写' }).click();
+    await page.getByRole('link', { name: '图片隐写' }).click();
     await expect(page).toHaveURL(/\/image_steganography$/);
     await expect(page.getByRole('tab', { name: '图片隐写' })).toBeVisible();
 
-    await page.getByRole('menuitem', { name: '文件加密/解密' }).click();
+    await page.getByRole('link', { name: '文件加密/解密' }).click();
     await expect(page).toHaveURL(/\/file_crypto$/);
   });
 
   test('大屏幕下充分利用内容宽度且页面无横向溢出', async ({ page }) => {
     await page.setViewportSize({ width: 1680, height: 1000 });
-    await page.goto('/text_crypto', { waitUntil: 'networkidle' });
+    await page.goto('/text_crypto');
 
     await expect(page.getByText('加解密', { exact: true })).toBeVisible();
 
@@ -60,5 +60,9 @@ test.describe('导航与主题', () => {
 
     expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
     expect(layout.wrapperWidth).toBeGreaterThan(1000);
+
+    await page.setViewportSize({ width: 800, height: 600 });
+    await expect(page.locator('.ant-layout-sider-collapsed')).toBeVisible();
+    await expect(page.locator('.app-sidebar-brand-title')).toBeHidden();
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Card, Form, Input, message, Space } from 'antd';
+import { Alert, Button, Card, Form, Input, message, Space, Typography } from 'antd';
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -14,6 +14,7 @@ import {
 import AlgorithmDirectory from '../components/AlgorithmDirectory';
 import AlgorithmSecurityAlert from '../components/AlgorithmSecurityAlert';
 import AlgorithmSelect from '../components/AlgorithmSelect';
+import KeyFileImport from '../components/KeyFileImport';
 import { CryptoError } from '../lib/crypto';
 import {
   SIGNATURE_ALGORITHMS,
@@ -156,10 +157,9 @@ export default function SignaturePage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1680px]">
+    <div className="app-page">
       {contextHolder}
-      <div className="space-y-4">
-        <Alert
+      <Alert
           type="info"
           showIcon
           title="数字签名"
@@ -167,7 +167,7 @@ export default function SignaturePage() {
         />
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Card title="算法与密钥">
+          <Card title="算法与密钥" className="app-card">
             <Form layout="vertical">
               <Form.Item label="签名算法">
                 <AlgorithmSelect
@@ -197,41 +197,65 @@ export default function SignaturePage() {
                 <>
                   <Form.Item label="私钥（用于签名，请妥善保管）">
                     <TextArea
-                      rows={3}
+                      rows={4}
                       value={privateKey}
-                      placeholder="Base64 编码的私钥，或点击下方按钮生成密钥对"
+                      placeholder={algorithm.privateKeyPlaceholder ?? '请输入私钥，或点击下方按钮生成密钥对'}
+                      style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
                       data-testid="signature-private-key"
                       onChange={(event) => setPrivateKey(event.currentTarget.value)}
                     />
                   </Form.Item>
                   <Form.Item label="公钥（用于验签，可以公开）">
                     <TextArea
-                      rows={3}
+                      rows={4}
                       value={publicKey}
-                      placeholder="Base64 编码的公钥，或点击下方按钮生成密钥对"
+                      placeholder={algorithm.publicKeyPlaceholder ?? '请输入公钥或证书，或点击下方按钮生成密钥对'}
+                      style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
                       data-testid="signature-public-key"
                       onChange={(event) => setPublicKey(event.currentTarget.value)}
                     />
                   </Form.Item>
+                  <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>
+                    公钥字段可以直接粘贴 X.509 证书（PEM，支持 RSA / ECDSA / SM2 / Ed25519 证书），
+                    私钥字段支持 PKCS#8 / SEC1 PEM、Base64 或十六进制格式。
+                  </Typography.Paragraph>
                 </>
               )}
 
               <Form.Item style={{ marginBottom: 0 }}>
-                <Button
-                  type="primary"
-                  size="large"
-                  icon={isSharedSecret ? <KeyOutlined /> : <SafetyCertificateOutlined />}
-                  loading={loading}
-                  data-testid="signature-generate-keypair"
-                  onClick={handleGenerateKeypair}
-                >
-                  {isSharedSecret ? '生成共享密钥' : '生成密钥对'}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="primary"
+                    size="large"
+                    icon={isSharedSecret ? <KeyOutlined /> : <SafetyCertificateOutlined />}
+                    loading={loading}
+                    data-testid="signature-generate-keypair"
+                    onClick={handleGenerateKeypair}
+                  >
+                    {isSharedSecret ? '生成共享密钥' : '生成密钥对'}
+                  </Button>
+                  {!isSharedSecret && (
+                    <>
+                      <KeyFileImport
+                        label="导入私钥"
+                        size="large"
+                        testId="signature-private-key-import"
+                        onLoaded={(text) => setPrivateKey(text)}
+                      />
+                      <KeyFileImport
+                        label="导入公钥/证书"
+                        size="large"
+                        testId="signature-public-key-import"
+                        onLoaded={(text) => setPublicKey(text)}
+                      />
+                    </>
+                  )}
+                </div>
               </Form.Item>
             </Form>
           </Card>
 
-          <Card title="签名与验证">
+          <Card title="签名与验证" className="app-card">
             <Form layout="vertical">
               <Form.Item label="消息内容">
                 <TextArea
@@ -311,7 +335,6 @@ export default function SignaturePage() {
         </div>
 
         <AlgorithmDirectory algorithms={SIGNATURE_ALGORITHMS} />
-      </div>
     </div>
   );
 }

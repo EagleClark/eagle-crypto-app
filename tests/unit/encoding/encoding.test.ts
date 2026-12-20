@@ -8,6 +8,7 @@ import {
   encodeText,
   getEncoding,
 } from '@/app/lib/encoding';
+import { HASH_ALGORITHMS, computeHash } from '@/app/lib/encoding/hash';
 
 describe('编码元数据', () => {
   it('编码列表不包含安全级别标记', () => {
@@ -60,5 +61,28 @@ describe('文件编码', () => {
   it('拒绝非法的文件内容', () => {
     expect(() => decodeBytes('base64', new TextEncoder().encode('not-base64!'))).toThrow(CryptoError);
     expect(() => decodeBytes('hex', new TextEncoder().encode('zz'))).toThrow(CryptoError);
+  });
+});
+
+describe('摘要算法', () => {
+  it('提供 SHA-256 / SHA-512 / SM3，并符合已知测试向量', () => {
+    expect(HASH_ALGORITHMS.map((algorithm) => algorithm.id)).toEqual(['sha256', 'sha512', 'sm3']);
+
+    expect(computeHash('sha256', 'abc')).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+    expect(computeHash('sm3', 'abc')).toBe(
+      '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+    );
+    expect(computeHash('sha512', 'abc')).toBe(
+      'ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f',
+    );
+  });
+
+  it('中文与 emoji 也能计算摘要，未知算法报错', () => {
+    expect(computeHash('sha256', '摘要 🔐')).toMatch(/^[0-9a-f]{64}$/);
+    expect(computeHash('sha512', '摘要 🔐')).toMatch(/^[0-9a-f]{128}$/);
+    expect(computeHash('sm3', '摘要 🔐')).toMatch(/^[0-9a-f]{64}$/);
+    expect(() => computeHash('md5', 'x')).toThrow(CryptoError);
   });
 });

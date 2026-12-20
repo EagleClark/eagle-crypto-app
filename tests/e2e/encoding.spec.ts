@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('编码 / 解码', () => {
   test('文本编码页面不显示安全标记，Base64 可往返', async ({ page }) => {
-    await page.goto('/encoding', { waitUntil: 'networkidle' });
+    await page.goto('/encoding');
 
     await expect(page.getByTestId('security-tag')).toHaveCount(0);
 
@@ -21,7 +21,7 @@ test.describe('编码 / 解码', () => {
   });
 
   test('文件编码与解码可以往返', async ({ page }, testInfo) => {
-    await page.goto('/encoding', { waitUntil: 'networkidle' });
+    await page.goto('/encoding');
     await page.getByRole('tab', { name: '文件编码' }).click();
 
     const content = 'encoding file e2e 你好';
@@ -49,5 +49,24 @@ test.describe('编码 / 解码', () => {
     await decodedDownload.saveAs(decodedPath);
 
     expect(await fs.readFile(decodedPath, 'utf8')).toBe(content);
+  });
+
+  test('摘要标签页支持 SHA-256 与 SM3 且不显示安全标记', async ({ page }) => {
+    await page.goto('/encoding');
+    await page.getByRole('tab', { name: '摘要 / 哈希' }).click();
+
+    await page.getByTestId('hash-input').fill('abc');
+    await page.getByTestId('hash-compute').click();
+    await expect(page.getByTestId('hash-output')).toHaveValue(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+
+    await page.getByTestId('hash-select').locator('.ant-select').click();
+    await page.locator('.ant-select-item-option').filter({ hasText: 'SM3（国密）' }).click();
+    await page.getByTestId('hash-compute').click();
+    await expect(page.getByTestId('hash-output')).toHaveValue(
+      '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+    );
+    await expect(page.getByTestId('security-tag')).toHaveCount(0);
   });
 });

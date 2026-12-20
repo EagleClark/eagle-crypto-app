@@ -3,7 +3,7 @@ import { stripZeroWidth } from './helpers';
 
 test.describe('文本隐写', () => {
   test('文本隐写与反隐写往返', async ({ page }) => {
-    await page.goto('/text_steganography', { waitUntil: 'networkidle' });
+    await page.goto('/text_steganography');
 
     const carrier = '公开文本 Hello 世界 😀';
     const secret = '绝密内容 top secret 🔐\n第二行';
@@ -22,7 +22,7 @@ test.describe('文本隐写', () => {
   });
 
   test('敏感词绕过保留可见文本并插入零宽字符', async ({ page }) => {
-    await page.goto('/text_steganography', { waitUntil: 'networkidle' });
+    await page.goto('/text_steganography');
     await page.getByRole('tab', { name: '敏感词绕过' }).click();
 
     const input = '敏感词测试 😀abc';

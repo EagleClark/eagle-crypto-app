@@ -3,7 +3,7 @@ import { selectAlgorithm } from './helpers';
 
 test.describe('文本加解密', () => {
   test('AES-256-GCM 加密、错误口令提示与解密还原', async ({ page }) => {
-    await page.goto('/text_crypto', { waitUntil: 'networkidle' });
+    await page.goto('/text_crypto');
 
     await expect(page.getByTestId('security-tag')).toHaveText('安全');
     const plain = 'E2E 文本 🔐\nsecond line';
@@ -27,7 +27,7 @@ test.describe('文本加解密', () => {
   });
 
   test('选择不安全算法后明确标记为不安全（AES-256-CBC）', async ({ page }) => {
-    await page.goto('/text_crypto', { waitUntil: 'networkidle' });
+    await page.goto('/text_crypto');
 
     await selectAlgorithm(page, 'text-algorithm-select', 'AES-256-CBC（无认证）（不安全）');
     await expect(page.getByTestId('security-tag')).toHaveText('不安全');
@@ -44,7 +44,7 @@ test.describe('文本加解密', () => {
   });
 
   test('密文算法与当前选择不一致时给出提示', async ({ page }) => {
-    await page.goto('/text_crypto', { waitUntil: 'networkidle' });
+    await page.goto('/text_crypto');
 
     await page.getByTestId('text-crypto-plain').fill('secret');
     await page.getByTestId('text-crypto-key').fill('e2e-password');
@@ -54,5 +54,24 @@ test.describe('文本加解密', () => {
     await selectAlgorithm(page, 'text-algorithm-select', 'XChaCha20-Poly1305（安全）');
     await page.getByTestId('text-crypto-decrypt').click();
     await expect(page.getByText(/密文使用的算法是「AES-256-GCM」/)).toBeVisible();
+  });
+
+  test('SM2 国密非对称加密：生成密钥、加密并解密', async ({ page }) => {
+    await page.goto('/text_crypto');
+
+    await selectAlgorithm(page, 'text-algorithm-select', 'SM2（国密）（安全）');
+    await expect(page.getByTestId('security-tag')).toHaveText('安全');
+    await expect(page.getByTestId('text-crypto-key')).toHaveCount(0);
+
+    await page.getByTestId('text-crypto-generate-keypair').click();
+    await expect(page.getByTestId('text-crypto-public-key')).toHaveValue(/^04[0-9a-f]{128}$/);
+    await expect(page.getByTestId('text-crypto-private-key')).toHaveValue(/^[0-9a-f]{64}$/);
+
+    await page.getByTestId('text-crypto-plain').fill('E2E SM2 国密加密 🔐');
+    await page.getByTestId('text-crypto-encrypt').click();
+    await expect(page.getByTestId('text-crypto-cipher')).toHaveValue(/\S+/);
+
+    await page.getByTestId('text-crypto-decrypt').click();
+    await expect(page.getByTestId('text-crypto-output')).toHaveValue('E2E SM2 国密加密 🔐');
   });
 });

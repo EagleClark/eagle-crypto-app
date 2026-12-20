@@ -31,6 +31,9 @@ fn spec(algorithm_id: &str) -> Option<AlgorithmSpec> {
     "aes-256-gcm" => ("AES-256-GCM", true, true, true, false),
     "xchacha20-poly1305" => ("XChaCha20-Poly1305", true, true, true, false),
     "aes-256-cbc-hmac" => ("AES-256-CBC + HMAC-SHA256", true, true, true, false),
+    "sm4-cbc-hmac" => ("SM4-CBC + HMAC-SHA256（国密）", true, true, true, false),
+    "rsa-oaep-sha256" => ("RSA-OAEP（SHA-256）", true, true, true, false),
+    "sm2" => ("SM2（国密）", true, true, true, false),
     "aes-256-cbc" => ("AES-256-CBC（无认证）", true, true, true, false),
     "aes-128-ecb" => ("AES-128-ECB", true, true, true, false),
     "des-cbc" => ("DES-CBC", true, true, true, false),
@@ -52,6 +55,9 @@ fn spec(algorithm_id: &str) -> Option<AlgorithmSpec> {
       "aes-256-gcm" => "aes-256-gcm",
       "xchacha20-poly1305" => "xchacha20-poly1305",
       "aes-256-cbc-hmac" => "aes-256-cbc-hmac",
+      "sm4-cbc-hmac" => "sm4-cbc-hmac",
+      "rsa-oaep-sha256" => "rsa-oaep-sha256",
+      "sm2" => "sm2",
       "aes-256-cbc" => "aes-256-cbc",
       "aes-128-ecb" => "aes-128-ecb",
       "des-cbc" => "des-cbc",
@@ -89,6 +95,22 @@ fn base64_decode(data: &str) -> Result<Vec<u8>, String> {
   STANDARD
     .decode(data.as_bytes())
     .map_err(|_| "不是有效的 Base64 文本".to_string())
+}
+
+/// 接受 Base64 DER 或 PEM 文本，返回 DER 字节。
+pub(crate) fn decode_der_or_pem(input: &str) -> Result<Vec<u8>, String> {
+  let trimmed = input.trim();
+
+  if trimmed.contains("-----BEGIN") {
+    let body: String = trimmed
+      .lines()
+      .filter(|line| !line.trim_start().starts_with("-----"))
+      .collect();
+    return base64_decode(body.trim());
+  }
+
+  let body: String = trimmed.chars().filter(|character| !character.is_whitespace()).collect();
+  base64_decode(&body)
 }
 
 fn random_bytes(length: usize) -> Result<Vec<u8>, String> {
@@ -628,6 +650,271 @@ fn cbc_hmac_decrypt_payload(ciphertext: &[u8], key: &str) -> Result<Vec<u8>, Str
   aes_cbc_decrypt(&derived[..32], iv, data)
 }
 
+fn sm4_cbc_encrypt(key: &[u8], iv: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
+  use sm4::cipher::{Block, BlockCipherEncrypt, KeyInit};
+
+  let cipher = sm4::Sm4::new_from_slice(key).map_err(|_| "无效的 SM4 密钥".to_string())?;
+  let padded = pkcs7_pad(plain, 16);
+  let mut output = Vec::with_capacity(padded.len());
+  let mut previous = [0u8; 16];
+  previous.copy_from_slice(&iv[..16]);
+
+  for chunk in padded.chunks(16) {
+    let mut block = Block::<sm4::Sm4>::default();
+    for index in 0..16 {
+      block[index] = chunk[index] ^ previous[index];
+    }
+    cipher.encrypt_block(&mut block);
+    output.extend_from_slice(&block);
+    previous.copy_from_slice(&block);
+  }
+
+  Ok(output)
+}
+
+fn sm4_cbc_decrypt(key: &[u8], iv: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, String> {
+  use sm4::cipher::{Block, BlockCipherDecrypt, KeyInit};
+
+  let error = "解密失败：密码错误或密文已损坏".to_string();
+
+  if ciphertext.is_empty() || ciphertext.len() % 16 != 0 {
+    return Err(error);
+  }
+
+  let cipher = sm4::Sm4::new_from_slice(key).map_err(|_| "无效的 SM4 密钥".to_string())?;
+  let mut output = Vec::with_capacity(ciphertext.len());
+  let mut previous = [0u8; 16];
+  previous.copy_from_slice(&iv[..16]);
+
+  for chunk in ciphertext.chunks(16) {
+    let mut block = Block::<sm4::Sm4>::default();
+    block.copy_from_slice(chunk);
+    cipher.decrypt_block(&mut block);
+    for index in 0..16 {
+      output.push(block[index] ^ previous[index]);
+    }
+    previous.copy_from_slice(chunk);
+  }
+
+  pkcs7_unpad(&output, 16)
+}
+
+fn sm4_cbc_hmac_encrypt_payload(plain: &[u8], key: &str) -> Result<Vec<u8>, String> {
+  let salt = random_bytes(16)?;
+  let iv = random_bytes(16)?;
+  let derived = derive_key(key, &salt, 48, PBKDF2_ITERATIONS);
+  let ciphertext = sm4_cbc_encrypt(&derived[..16], &iv, plain)?;
+
+  let mut body = salt;
+  body.extend_from_slice(&iv);
+  body.extend_from_slice(&ciphertext);
+  let mac = hmac_sha256(&derived[16..], &body)?;
+  body.extend_from_slice(&mac);
+  Ok(body)
+}
+
+fn sm4_cbc_hmac_decrypt_payload(ciphertext: &[u8], key: &str) -> Result<Vec<u8>, String> {
+  if ciphertext.len() < 16 + 16 + 16 + 32 {
+    return Err("密文长度不足或已损坏".to_string());
+  }
+
+  let mac_start = ciphertext.len() - 32;
+  let body = &ciphertext[..mac_start];
+  let mac = &ciphertext[mac_start..];
+  let salt = &body[..16];
+  let iv = &body[16..32];
+  let data = &body[32..];
+  let derived = derive_key(key, salt, 48, PBKDF2_ITERATIONS);
+
+  if !hmac_verify(&derived[16..], body, mac)? {
+    return Err("解密失败：密码错误或密文已被篡改".to_string());
+  }
+
+  sm4_cbc_decrypt(&derived[..16], iv, data)
+}
+
+fn rsa_oaep_encrypt_payload(plain: &[u8], public_key_base64: &str) -> Result<Vec<u8>, String> {
+  use aes_gcm::aead::{Aead, KeyInit};
+  use rsa::pkcs8::DecodePublicKey;
+
+  let der = decode_der_or_pem(public_key_base64)?;
+  let public_key = rsa::PublicKey::from_public_key_der(&der)
+    .map_err(|_| "无效的 RSA 公钥或证书公钥".to_string())?;
+  let aes_key = random_bytes(32)?;
+  let nonce = random_bytes(12)?;
+  let cipher = Aes256Gcm::new_from_slice(&aes_key).map_err(|_| "无法初始化 AES-GCM".to_string())?;
+  let nonce_value = GcmNonce::try_from(&nonce[..]).map_err(|_| "无效的 AES-GCM nonce".to_string())?;
+  let ciphertext = cipher
+    .encrypt(&nonce_value, plain)
+    .map_err(|_| "加密失败".to_string())?;
+  let encrypted_key = public_key
+    .oaep_encrypt::<Sha256>(&aes_key)
+    .map_err(|_| "RSA-OAEP 加密失败".to_string())?;
+
+  let mut output = Vec::with_capacity(2 + encrypted_key.len() + nonce.len() + ciphertext.len());
+  output.extend_from_slice(&(encrypted_key.len() as u16).to_be_bytes());
+  output.extend_from_slice(&encrypted_key);
+  output.extend_from_slice(&nonce);
+  output.extend_from_slice(&ciphertext);
+  Ok(output)
+}
+
+fn rsa_oaep_decrypt_payload(ciphertext: &[u8], private_key_base64: &str) -> Result<Vec<u8>, String> {
+  use aes_gcm::aead::{Aead, KeyInit};
+  use rsa::pkcs8::DecodePrivateKey;
+
+  let der = decode_der_or_pem(private_key_base64)?;
+  let private_key = rsa::PrivateKey::from_pkcs8_der(&der)
+    .map_err(|_| "无效的 RSA 私钥".to_string())?;
+
+  if ciphertext.len() < 2 + 12 + 16 {
+    return Err("密文长度不足或已损坏".to_string());
+  }
+
+  let encrypted_key_length = u16::from_be_bytes([ciphertext[0], ciphertext[1]]) as usize;
+  let header_length = 2 + encrypted_key_length;
+
+  if encrypted_key_length == 0 || ciphertext.len() < header_length + 12 + 16 {
+    return Err("密文长度不足或已损坏".to_string());
+  }
+
+  let encrypted_key = &ciphertext[2..header_length];
+  let nonce = &ciphertext[header_length..header_length + 12];
+  let data = &ciphertext[header_length + 12..];
+  let aes_key = private_key
+    .oaep_decrypt::<Sha256>(encrypted_key)
+    .map_err(|_| "解密失败：私钥错误或密文已被篡改".to_string())?;
+  let cipher = Aes256Gcm::new_from_slice(&aes_key).map_err(|_| "无法初始化 AES-GCM".to_string())?;
+  let nonce_value = GcmNonce::try_from(nonce).map_err(|_| "无效的 AES-GCM nonce".to_string())?;
+
+  cipher
+    .decrypt(&nonce_value, data)
+    .map_err(|_| "解密失败：私钥错误或密文已被篡改".to_string())
+}
+
+fn sm2_encrypt_payload(plain: &[u8], public_key_hex: &str) -> Result<Vec<u8>, String> {
+  use aes_gcm::aead::{Aead, KeyInit};
+  use sm2::pke::EncryptingKey;
+
+  let bytes = hex_decode(public_key_hex)?;
+  let public_key =
+    sm2::PublicKey::from_sec1_bytes(&bytes).map_err(|_| "无效的 SM2 公钥".to_string())?;
+  let encrypting_key = EncryptingKey::new(public_key);
+  let mut rng = getrandom::SysRng;
+  let aes_key = random_bytes(32)?;
+  let nonce = random_bytes(12)?;
+  let cipher = Aes256Gcm::new_from_slice(&aes_key)
+    .map_err(|_| "无法初始化 AES-GCM".to_string())?;
+  let nonce_value = GcmNonce::try_from(&nonce[..])
+    .map_err(|_| "无效的 AES-GCM nonce".to_string())?;
+  let ciphertext = cipher
+    .encrypt(&nonce_value, plain)
+    .map_err(|_| "加密失败".to_string())?;
+  let wrapped_key = encrypting_key
+    .encrypt(&mut rng, &aes_key)
+    .map_err(|_| "SM2 加密失败".to_string())?;
+
+  let mut output = Vec::new();
+  output.extend_from_slice(&(wrapped_key.len() as u16).to_be_bytes());
+  output.extend_from_slice(&wrapped_key);
+  output.extend_from_slice(&nonce);
+  output.extend_from_slice(&ciphertext);
+  Ok(output)
+}
+
+fn sm2_decrypt_payload(ciphertext: &[u8], private_key_hex: &str) -> Result<Vec<u8>, String> {
+  use aes_gcm::aead::{Aead, KeyInit};
+
+  if ciphertext.len() < 2 + 12 + 16 {
+    return Err("密文长度不足或已损坏".to_string());
+  }
+
+  let wrapped_key_length = u16::from_be_bytes([ciphertext[0], ciphertext[1]]) as usize;
+  let header_length = 2 + wrapped_key_length;
+
+  if wrapped_key_length == 0 || ciphertext.len() < header_length + 12 + 16 {
+    return Err("密文长度不足或已损坏".to_string());
+  }
+
+  let wrapped_key = &ciphertext[2..header_length];
+  let nonce = &ciphertext[header_length..header_length + 12];
+  let data = &ciphertext[header_length + 12..];
+  let bytes = hex_decode(private_key_hex)?;
+  let secret_key =
+    sm2::SecretKey::from_slice(&bytes).map_err(|_| "无效的 SM2 私钥".to_string())?;
+  let decrypting_key = sm2::pke::DecryptingKey::new(secret_key);
+  let aes_key = decrypting_key
+    .decrypt(wrapped_key)
+    .map_err(|_| "解密失败：私钥错误或密文已被篡改".to_string())?;
+  let cipher = Aes256Gcm::new_from_slice(&aes_key)
+    .map_err(|_| "无法初始化 AES-GCM".to_string())?;
+  let nonce_value = GcmNonce::try_from(nonce)
+    .map_err(|_| "无效的 AES-GCM nonce".to_string())?;
+
+  cipher
+    .decrypt(&nonce_value, data)
+    .map_err(|_| "解密失败：私钥错误或密文已被篡改".to_string())
+}
+
+pub(crate) fn pem_encode(label: &str, der: &[u8]) -> String {
+  let encoded = base64_encode(der);
+  let mut output = format!("-----BEGIN {label}-----\n");
+
+  for chunk in encoded.as_bytes().chunks(64) {
+    output.push_str(std::str::from_utf8(chunk).unwrap_or_default());
+    output.push('\n');
+  }
+
+  output.push_str(&format!("-----END {label}-----\n"));
+  output
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CryptoKeyPair {
+  pub public_key: String,
+  pub private_key: String,
+}
+
+pub fn generate_keypair(algorithm_id: &str) -> Result<CryptoKeyPair, String> {
+  use sm2::elliptic_curve::sec1::ToSec1Point;
+
+  match algorithm_id {
+    "rsa-oaep-sha256" => {
+      use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey};
+      use rsa::{Generate, PrivateKey};
+
+      let private_key = PrivateKey::generate();
+      let private_der = private_key
+        .to_pkcs8_der()
+        .map_err(|error| format!("无法导出 RSA 私钥：{error}"))?;
+      let public_der = private_key
+        .to_public_key()
+        .to_public_key_der()
+        .map_err(|error| format!("无法导出 RSA 公钥：{error}"))?;
+
+      Ok(CryptoKeyPair {
+        public_key: pem_encode("PUBLIC KEY", public_der.as_bytes()),
+        private_key: pem_encode("PRIVATE KEY", private_der.as_bytes()),
+      })
+    }
+    "sm2" => loop {
+      let bytes = random_bytes(32)?;
+
+      if let Ok(secret_key) = sm2::SecretKey::from_slice(&bytes) {
+        let public_key = secret_key.public_key();
+        let public_bytes = public_key.to_sec1_point(false);
+
+        return Ok(CryptoKeyPair {
+          public_key: hex_encode(public_bytes.as_bytes()),
+          private_key: hex_encode(secret_key.to_bytes().as_slice()),
+        });
+      }
+    },
+    _ => Err(format!("算法 {algorithm_id} 不支持生成密钥对")),
+  }
+}
+
 fn aes_cbc_encrypt_payload(plain: &[u8], key: &str) -> Result<Vec<u8>, String> {
   let salt = random_bytes(16)?;
   let iv = random_bytes(16)?;
@@ -782,6 +1069,9 @@ fn encrypt_payload(algorithm_id: &str, plain: &[u8], key: &str) -> Result<Vec<u8
     "aes-256-gcm" => aes_gcm_encrypt_payload(plain, key),
     "xchacha20-poly1305" => xchacha_encrypt_payload(plain, key),
     "aes-256-cbc-hmac" => cbc_hmac_encrypt_payload(plain, key),
+    "sm4-cbc-hmac" => sm4_cbc_hmac_encrypt_payload(plain, key),
+    "rsa-oaep-sha256" => rsa_oaep_encrypt_payload(plain, key),
+    "sm2" => sm2_encrypt_payload(plain, key),
     "aes-256-cbc" => aes_cbc_encrypt_payload(plain, key),
     "aes-128-ecb" => aes_ecb_encrypt_payload(plain, key),
     "des-cbc" => des_cbc_encrypt_payload(plain, key, false),
@@ -800,6 +1090,9 @@ fn decrypt_payload(algorithm_id: &str, ciphertext: &[u8], key: &str) -> Result<V
     "aes-256-gcm" => aes_gcm_decrypt_payload(ciphertext, key),
     "xchacha20-poly1305" => xchacha_decrypt_payload(ciphertext, key),
     "aes-256-cbc-hmac" => cbc_hmac_decrypt_payload(ciphertext, key),
+    "sm4-cbc-hmac" => sm4_cbc_hmac_decrypt_payload(ciphertext, key),
+    "rsa-oaep-sha256" => rsa_oaep_decrypt_payload(ciphertext, key),
+    "sm2" => sm2_decrypt_payload(ciphertext, key),
     "aes-256-cbc" => aes_cbc_decrypt_payload(ciphertext, key),
     "aes-128-ecb" => aes_ecb_decrypt_payload(ciphertext, key),
     "des-cbc" => des_cbc_decrypt_payload(ciphertext, key, false),
@@ -978,6 +1271,7 @@ mod tests {
       ("aes-256-gcm", "password"),
       ("xchacha20-poly1305", "password"),
       ("aes-256-cbc-hmac", "password"),
+      ("sm4-cbc-hmac", "password"),
       ("aes-256-cbc", "password"),
       ("aes-128-ecb", "password"),
       ("des-cbc", "password"),
@@ -1008,6 +1302,7 @@ mod tests {
       ("aes-256-gcm", "password"),
       ("xchacha20-poly1305", "password"),
       ("aes-256-cbc-hmac", "password"),
+      ("sm4-cbc-hmac", "password"),
       ("aes-256-cbc", "password"),
       ("aes-128-ecb", "password"),
       ("des-cbc", "password"),
@@ -1031,7 +1326,12 @@ mod tests {
 
   #[test]
   fn secure_algorithms_detect_wrong_password_and_tampering() {
-    for algorithm_id in ["aes-256-gcm", "xchacha20-poly1305", "aes-256-cbc-hmac"] {
+    for algorithm_id in [
+      "aes-256-gcm",
+      "xchacha20-poly1305",
+      "aes-256-cbc-hmac",
+      "sm4-cbc-hmac",
+    ] {
       let cipher = encrypt_text(algorithm_id, SAMPLE_TEXT, "correct").unwrap();
       assert!(decrypt_text(algorithm_id, &cipher, "wrong").is_err(), "{algorithm_id} wrong password");
 
@@ -1040,6 +1340,35 @@ mod tests {
       bytes[last] ^= 1;
       let tampered = base64_encode(&bytes);
       assert!(decrypt_text(algorithm_id, &tampered, "correct").is_err(), "{algorithm_id} tampered");
+    }
+  }
+
+  #[test]
+  fn asymmetric_algorithms_roundtrip_and_detect_tampering() {
+    let binary: Vec<u8> = (0..257).map(|index| ((index * 37) & 0xff) as u8).collect();
+
+    for algorithm_id in ["rsa-oaep-sha256", "sm2"] {
+      let keypair = generate_keypair(algorithm_id).unwrap();
+      let cipher =
+        encrypt_text(algorithm_id, SAMPLE_TEXT, &keypair.public_key).unwrap();
+      assert_eq!(
+        decrypt_text(algorithm_id, &cipher, &keypair.private_key).unwrap(),
+        SAMPLE_TEXT
+      );
+
+      let cipher_bytes = encrypt_bytes(algorithm_id, &binary, &keypair.public_key).unwrap();
+      assert_eq!(
+        decrypt_bytes(algorithm_id, &cipher_bytes, &keypair.private_key).unwrap(),
+        binary
+      );
+
+      let wrong = generate_keypair(algorithm_id).unwrap();
+      assert!(decrypt_text(algorithm_id, &cipher, &wrong.private_key).is_err());
+
+      let mut tampered = base64_decode(&cipher).unwrap();
+      let last = tampered.len() - 1;
+      tampered[last] ^= 1;
+      assert!(decrypt_text(algorithm_id, &base64_encode(&tampered), &keypair.private_key).is_err());
     }
   }
 
@@ -1120,14 +1449,35 @@ mod tests {
     let signature_message = value["signatures"]["message"].as_str().unwrap();
 
     for (algorithm_id, item) in value["signatures"]["tsToRust"].as_object().unwrap() {
+      let public_key = String::from_utf8(
+        base64_decode(item["publicKeyBase64"].as_str().unwrap()).unwrap(),
+      )
+      .unwrap();
       let valid = signature::verify(
         algorithm_id,
-        item["publicKey"].as_str().unwrap(),
+        &public_key,
         signature_message,
         item["signature"].as_str().unwrap(),
       )
       .unwrap_or_else(|error| panic!("{algorithm_id}: {error}"));
       assert!(valid, "{algorithm_id}");
     }
+
+    let asymmetric_message = value["asymmetric"]["message"].as_str().unwrap();
+
+    for (algorithm_id, item) in value["asymmetric"]["tsToRust"].as_object().unwrap() {
+      let private_key = String::from_utf8(
+        base64_decode(item["privateKeyBase64"].as_str().unwrap()).unwrap(),
+      )
+      .unwrap();
+      let plain = decrypt_text(
+        algorithm_id,
+        item["ciphertext"].as_str().unwrap(),
+        &private_key,
+      )
+      .unwrap_or_else(|error| panic!("{algorithm_id}: {error}"));
+      assert_eq!(plain, asymmetric_message, "{algorithm_id}");
+    }
   }
+
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Tabs, TabsProps } from 'antd';
+import { Card, Tabs, TabsProps } from 'antd';
 import TextSteganography from './TextSteganography';
 import SensitiveWords from './SensitiveWords';
 
@@ -18,12 +18,14 @@ export default function Steganography() {
   ];
 
   return (
-    <div>
+    <div className="app-page">
+      <Card className="app-card">
       <Tabs
         defaultActiveKey="text"
         type="card"
         items={items}
       />
+      </Card>
     </div>
   );
 }
