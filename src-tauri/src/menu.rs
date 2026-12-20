@@ -6,7 +6,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
   let metadata = AboutMetadata {
     name: Some("eagle-crypto-app".into()),
     version: Some(env!("CARGO_PKG_VERSION").into()),
-    short_version: Some("0.4".into()),
+    short_version: Some(format!(
+      "{}.{}",
+      env!("CARGO_PKG_VERSION_MAJOR"),
+      env!("CARGO_PKG_VERSION_MINOR")
+    )),
     authors: Some(vec!["Eagle Clark".into()]),
     comments: Some("本地加解密、数字签名、编码与隐写学习工具".into()),
     copyright: Some("Copyright © 2024-2026 Eagle Clark".into()),
