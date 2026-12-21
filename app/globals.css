@@ -90,6 +90,10 @@ body {
   background: transparent;
 }
 
+.app-sidebar-nav::-webkit-scrollbar-button {
+  display: none;
+}
+
 .app-sidebar-nav::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
@@ -349,6 +353,10 @@ main.dark::-webkit-scrollbar-track {
   background: #000000;
 }
 
+main::-webkit-scrollbar-button {
+  display: none;
+}
+
 .about-modal .ant-modal-body {
   scrollbar-width: thin;
   scrollbar-color: rgba(107, 114, 128, 0.55) transparent;
@@ -362,6 +370,10 @@ main.dark::-webkit-scrollbar-track {
   background: transparent;
 }
 
+.about-modal .ant-modal-body::-webkit-scrollbar-button {
+  display: none;
+}
+
 .about-modal .ant-modal-body::-webkit-scrollbar-thumb {
   border-radius: 5px;
   background: rgba(107, 114, 128, 0.55);
@@ -369,6 +381,33 @@ main.dark::-webkit-scrollbar-track {
 
 .about-modal .ant-modal-body::-webkit-scrollbar-thumb:hover {
   background: rgba(107, 114, 128, 0.8);
+}
+
+.ant-select-dropdown .ant-select-dropdown-list-holder {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.5) transparent;
+}
+
+.ant-select-dropdown .ant-select-dropdown-list-holder::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ant-select-dropdown .ant-select-dropdown-list-holder::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ant-select-dropdown .ant-select-dropdown-list-holder::-webkit-scrollbar-button {
+  display: none;
+}
+
+.ant-select-dropdown .ant-select-dropdown-list-holder::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.5);
+}
+
+.ant-select-dropdown .ant-select-dropdown-list-holder::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.75);
 }
 
 @layer utilities {
