@@ -33,7 +33,7 @@ test.describe('ECDH 密钥协商与加密', () => {
         computeToStatus: rect('ecdh-shared-secret-status').top - rect('ecdh-compute').bottom,
       };
     });
-    expect(spacing.inputToCompute).toBeGreaterThanOrEqual(12);
+    expect(spacing.inputToCompute).toBeGreaterThanOrEqual(20);
     expect(spacing.computeToStatus).toBeGreaterThanOrEqual(12);
 
     await page.getByTestId('ecdh-text-plain').fill('E2E ECDH shared secret text 你好');

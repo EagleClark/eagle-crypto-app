@@ -4,7 +4,8 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  CodeOutlined,
+  AuditOutlined,
+  BarcodeOutlined,
   FileProtectOutlined,
   FileTextOutlined,
   HighlightOutlined,
@@ -78,7 +79,18 @@ const NAV_SECTIONS: NavSection[] = [
       {
         href: ROUTER_MAP['/encoding'].path,
         label: ROUTER_MAP['/encoding'].title,
-        icon: <CodeOutlined />,
+        icon: <BarcodeOutlined />,
+      },
+    ],
+  },
+  {
+    key: 'hash',
+    title: '摘要',
+    items: [
+      {
+        href: ROUTER_MAP['/hash'].path,
+        label: ROUTER_MAP['/hash'].title,
+        icon: <AuditOutlined />,
       },
     ],
   },

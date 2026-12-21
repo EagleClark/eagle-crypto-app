@@ -29,6 +29,10 @@ test.describe('导航与主题', () => {
     await expect(page).toHaveURL(/\/encoding$/);
     await expect(page.getByTestId('encoding-select')).toBeVisible();
 
+    await page.getByRole('link', { name: '摘要 / 哈希' }).click();
+    await expect(page).toHaveURL(/\/hash$/);
+    await expect(page.getByTestId('hash-select')).toBeVisible();
+
     await page.getByRole('link', { name: '文本隐写' }).click();
     await expect(page).toHaveURL(/\/text_steganography$/);
     await expect(page.getByTestId('text-stego-carrier')).toBeVisible();

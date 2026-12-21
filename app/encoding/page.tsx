@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -10,12 +10,14 @@ import {
   message,
   Select,
   Tabs,
+  Upload,
 } from 'antd';
+import type { UploadFile, UploadProps } from 'antd';
 import {
   CopyOutlined,
   DeleteOutlined,
-  FolderOpenOutlined,
   ImportOutlined,
+  InboxOutlined,
   SaveOutlined,
 } from '@ant-design/icons';
 import { CryptoError } from '../lib/crypto';
@@ -27,22 +29,20 @@ import {
   encodeText,
   getEncoding,
 } from '../lib/encoding';
-import {
-  HASH_ALGORITHMS,
-  computeHash,
-  getHashAlgorithm,
-} from '../lib/encoding/hash';
 import { copyToClipboard } from '../lib/platform/clipboard';
 import {
+  fileNameFromPath,
   isTauriRuntime,
   pickTauriFile,
   readBrowserFile,
+  readTauriFile,
   saveBytes,
   type PickedFile,
 } from '../lib/platform/fileIo';
 
 const { TextArea } = Input;
-
+const { Dragger } = Upload;
+const FILE_ENCODING_INPUT_ID = 'encoding-file-input';
 const FILE_ENCODINGS = ENCODINGS.filter((encoding) => encoding.file);
 
 function encodedFileName(sourceName: string, encodingId: string): string {
@@ -187,42 +187,102 @@ function FileEncodingPanel() {
   const [messageApi, contextHolder] = message.useMessage();
   const [encodingId, setEncodingId] = useState('base64');
   const [selectedFile, setSelectedFile] = useState<PickedFile | null>(null);
+  const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [loading, setLoading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleBrowserFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
+  const applyPickedFile = useCallback((file: PickedFile) => {
+    setSelectedFile(file);
+    setFileList([{ uid: '-1', name: file.name, status: 'done' }]);
+  }, []);
 
-    if (!file) {
-      return;
-    }
+  const clearPickedFile = useCallback(() => {
+    setSelectedFile(null);
+    setFileList([]);
+  }, []);
 
+  const handleBrowserFile = async (file: File) => {
     try {
       const bytes = await readBrowserFile(file);
-      setSelectedFile({ name: file.name, bytes });
+      applyPickedFile({ name: file.name, bytes });
     } catch {
       messageApi.error('读取文件失败，请重新选择');
-    } finally {
-      input.value = '';
     }
   };
 
   const handlePickFile = async () => {
+    if (loading) {
+      return;
+    }
+
     if (!isTauriRuntime()) {
-      fileInputRef.current?.click();
+      document.getElementById(FILE_ENCODING_INPUT_ID)?.click();
       return;
     }
 
     try {
       const picked = await pickTauriFile();
       if (picked) {
-        setSelectedFile(picked);
+        applyPickedFile(picked);
       }
     } catch (error) {
       messageApi.error(error instanceof Error ? error.message : '选择文件失败');
     }
   };
+
+  const draggerProps: UploadProps = {
+    id: FILE_ENCODING_INPUT_ID,
+    fileList,
+    showUploadList: false,
+    openFileDialogOnClick: false,
+    beforeUpload: (file) => {
+      void handleBrowserFile(file as File);
+      return false;
+    },
+  };
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      return;
+    }
+
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+
+    const register = async () => {
+      try {
+        const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+        const stop = await getCurrentWebviewWindow().onDragDropEvent((event) => {
+          if (event.payload.type !== 'drop' || event.payload.paths.length === 0) {
+            return;
+          }
+
+          const path = event.payload.paths[0];
+          void readTauriFile(path)
+            .then((bytes) => {
+              if (!disposed) {
+                applyPickedFile({ name: fileNameFromPath(path), bytes });
+              }
+            })
+            .catch(() => {});
+        });
+
+        if (disposed) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      } catch {
+        // 窗口拖拽事件不可用时不影响点击选择文件。
+      }
+    };
+
+    void register();
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [applyPickedFile]);
 
   const runOperation = async (mode: 'encode' | 'decode') => {
     if (!selectedFile?.bytes) {
@@ -274,32 +334,42 @@ function FileEncodingPanel() {
         </Form.Item>
 
         <Form.Item label="待处理文件">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              style={{ display: 'none' }}
-              data-testid="encoding-file-input"
-              onChange={handleBrowserFileChange}
+          <div className="h-44" onClick={() => void handlePickFile()} data-testid="encoding-file-drop-zone">
+            <Dragger {...draggerProps}>
+              <p className="ant-upload-drag-icon">
+                <InboxOutlined />
+              </p>
+              <p className="ant-upload-text">
+                点击此区域或者拖拽文件到窗口以进行文件编码 / 解码
+              </p>
+              <p className="ant-upload-hint">
+                支持任意文件 · 当前编码：{getEncoding(encodingId).name}
+              </p>
+            </Dragger>
+          </div>
+        </Form.Item>
+
+        <Form.Item label="已选择的文件">
+          <div className="flex gap-2">
+            <Input
+              readOnly
+              placeholder="请选择文件"
+              size="large"
+              value={
+                selectedFile
+                  ? `${selectedFile.name}${selectedFile.bytes ? `（${selectedFile.bytes.length} 字节）` : ''}`
+                  : ''
+              }
+              data-testid="encoding-selected-file-name"
             />
             <Button
               size="large"
-              icon={<FolderOpenOutlined />}
-              data-testid="encoding-file-pick"
-              onClick={handlePickFile}
+              disabled={!selectedFile || loading}
+              data-testid="encoding-file-clear"
+              onClick={clearPickedFile}
             >
-              选择文件
+              清除
             </Button>
-            <span className="opacity-75">
-              {selectedFile
-                ? `${selectedFile.name}${selectedFile.bytes ? `（${selectedFile.bytes.length} 字节）` : ''}`
-                : '未选择文件'}
-            </span>
-            {selectedFile && (
-              <Button size="large" onClick={() => setSelectedFile(null)} data-testid="encoding-file-clear">
-                清除
-              </Button>
-            )}
           </div>
         </Form.Item>
 
@@ -308,6 +378,7 @@ function FileEncodingPanel() {
             <Button
               type="primary"
               size="large"
+              className="min-w-32"
               icon={<ImportOutlined />}
               loading={loading}
               data-testid="encoding-file-encode"
@@ -317,121 +388,13 @@ function FileEncodingPanel() {
             </Button>
             <Button
               size="large"
+              className="min-w-32"
               icon={<SaveOutlined />}
               loading={loading}
               data-testid="encoding-file-decode"
               onClick={() => void runOperation('decode')}
             >
               解码并保存
-            </Button>
-          </div>
-        </Form.Item>
-      </Form>
-    </div>
-  );
-}
-
-function HashPanel() {
-  const [messageApi, contextHolder] = message.useMessage();
-  const [hashId, setHashId] = useState('sha256');
-  const [inputText, setInputText] = useState('');
-  const [outputText, setOutputText] = useState('');
-
-  const handleCompute = () => {
-    try {
-      setOutputText(computeHash(hashId, inputText));
-    } catch (error) {
-      messageApi.error(error instanceof CryptoError || error instanceof Error ? error.message : '计算摘要失败');
-    }
-  };
-
-  const handleCopy = async () => {
-    if (outputText.length === 0) {
-      messageApi.warning('暂无摘要可复制');
-      return;
-    }
-
-    try {
-      await copyToClipboard(outputText);
-      messageApi.success('摘要已复制');
-    } catch {
-      messageApi.error('复制失败，请手动选中复制');
-    }
-  };
-
-  return (
-    <div>
-      {contextHolder}
-      <Form layout="vertical">
-        <Form.Item label="摘要算法">
-          <div data-testid="hash-select">
-            <Select
-              size="large"
-              style={{ width: '100%', maxWidth: 420 }}
-              value={hashId}
-              onChange={(value) => {
-                setHashId(value);
-                setOutputText('');
-              }}
-              options={HASH_ALGORITHMS.map((algorithm) => ({
-                value: algorithm.id,
-                label: algorithm.name,
-              }))}
-            />
-          </div>
-          <div className="mt-2 text-sm opacity-70">{getHashAlgorithm(hashId).description}</div>
-        </Form.Item>
-
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Form.Item label="输入文本">
-            <TextArea
-              rows={8}
-              value={inputText}
-              placeholder="请输入要计算摘要的文本..."
-              data-testid="hash-input"
-              onChange={(event) => setInputText(event.currentTarget.value)}
-            />
-          </Form.Item>
-          <Form.Item label="摘要结果（十六进制）">
-            <TextArea
-              rows={8}
-              value={outputText}
-              placeholder="摘要结果在此显示..."
-              data-testid="hash-output"
-              onChange={(event) => setOutputText(event.currentTarget.value)}
-            />
-          </Form.Item>
-        </div>
-
-        <Form.Item style={{ marginBottom: 0 }}>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="primary"
-              size="large"
-              icon={<ImportOutlined />}
-              data-testid="hash-compute"
-              onClick={handleCompute}
-            >
-              计算摘要
-            </Button>
-            <Button
-              size="large"
-              icon={<CopyOutlined />}
-              data-testid="hash-copy"
-              onClick={() => void handleCopy()}
-            >
-              复制摘要
-            </Button>
-            <Button
-              size="large"
-              icon={<DeleteOutlined />}
-              data-testid="hash-clear"
-              onClick={() => {
-                setInputText('');
-                setOutputText('');
-              }}
-            >
-              清空
             </Button>
           </div>
         </Form.Item>
@@ -447,7 +410,7 @@ export default function EncodingPage() {
         type="info"
         showIcon
         title="编码 / 解码"
-        description="编码可以直接还原，摘要不可逆且不能还原原文；二者都不是加密，请勿用于保护敏感数据。解码前请确认输入内容与所选编码方式一致。"
+        description="编码是把数据转换为另一种可逆表示方式，解码后可以还原原文；它不是加密，请勿用于保护敏感数据。解码前请确认输入内容与所选编码方式一致。"
       />
 
       <Card className="app-card">
@@ -463,11 +426,6 @@ export default function EncodingPage() {
               key: 'file',
               label: '文件编码',
               children: <FileEncodingPanel />,
-            },
-            {
-              key: 'hash',
-              label: '摘要 / 哈希',
-              children: <HashPanel />,
             },
           ]}
         />

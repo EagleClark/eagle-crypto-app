@@ -5,6 +5,7 @@ export const ROUTER_MAP = {
   '/key_exchange': { path: '/key_exchange', title: 'ECDH 密钥协商与加密' },
   '/signature': { path: '/signature', title: '数字签名' },
   '/encoding': { path: '/encoding', title: '编码' },
+  '/hash': { path: '/hash', title: '摘要 / 哈希' },
   '/text_steganography': { path: '/text_steganography', title: '文本隐写' },
   '/image_steganography': { path: '/image_steganography', title: '图片隐写' },
 };

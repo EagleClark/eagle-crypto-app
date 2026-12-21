@@ -192,7 +192,7 @@ export default function KeyExchangePage() {
             />
           </Form.Item>
 
-          <Form.Item style={{ marginBottom: 0 }}>
+          <Form.Item className="app-form-actions" style={{ marginBottom: 0 }}>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="primary"
@@ -281,7 +281,7 @@ export default function KeyExchangePage() {
             </Form.Item>
           </div>
 
-          <Form.Item style={{ marginBottom: 0 }}>
+          <Form.Item className="app-form-actions" style={{ marginBottom: 0 }}>
             <Space wrap>
               <Button
                 type="primary"
