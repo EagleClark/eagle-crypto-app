@@ -144,6 +144,7 @@ export function AboutDialogProvider({ children }: { children: React.ReactNode })
       {children}
       <Modal
         open={target !== null}
+        className="about-modal"
         title={
           <Space>
             <InfoCircleOutlined />

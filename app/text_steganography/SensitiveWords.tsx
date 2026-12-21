@@ -70,7 +70,7 @@ export default function SensitiveWords() {
               onChange={handleResTextChange}
             />
           </Form.Item>
-          <Form.Item>
+          <Form.Item className="app-form-actions">
             <div className='w-full mt-2 flex'>
               <Button
                 type="primary"

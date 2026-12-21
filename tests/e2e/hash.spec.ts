@@ -58,6 +58,6 @@ test.describe('摘要 / 哈希', () => {
       return resultItem.getBoundingClientRect().top - actionItem.getBoundingClientRect().bottom;
     });
     expect(spacing).not.toBeNull();
-    expect(spacing!).toBeGreaterThanOrEqual(12);
+    expect(spacing!).toBeGreaterThanOrEqual(20);
   });
 });

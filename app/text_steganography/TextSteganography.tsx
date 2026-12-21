@@ -134,7 +134,7 @@ export default function TextSteganography() {
                 onChange={$event => handleTextChange($event, 'resultText')}
               />
           </Form.Item>
-          <Form.Item>
+          <Form.Item className="app-form-actions">
             <div className='w-full mt-2 flex'>
               <Button type="primary" className='w-1/2' data-testid="text-stego-embed" onClick={steganography}>
                 {'隐写'}
@@ -170,7 +170,7 @@ export default function TextSteganography() {
                 onChange={$event => handleTextChange($event, 'hiddenText')}
               />
           </Form.Item>
-          <Form.Item>
+          <Form.Item className="app-form-actions">
             <div className='w-full mt-2 flex'>
               <Button type="primary" className='w-1/2' data-testid="text-stego-extract" onClick={antiStego}>
                 {'反隐写'}

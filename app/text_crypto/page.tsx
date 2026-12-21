@@ -227,7 +227,7 @@ export default function TextCryptoPage() {
               />
             </Form.Item>
 
-            <Form.Item style={{ marginBottom: 0 }}>
+            <Form.Item className="app-form-actions" style={{ marginBottom: 0 }}>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="primary"
@@ -264,7 +264,7 @@ export default function TextCryptoPage() {
               />
             </Form.Item>
 
-            <Form.Item style={{ marginBottom: 12 }}>
+            <Form.Item className="app-form-actions">
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="large"

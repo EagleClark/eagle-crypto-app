@@ -63,7 +63,7 @@ export default function AsymmetricKeyFields({
         />
       </Form.Item>
 
-      <Form.Item>
+      <Form.Item className="app-form-actions">
         <div className="flex flex-wrap gap-2">
           <Button
             type="primary"

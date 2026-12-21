@@ -74,6 +74,37 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.app-sidebar.light .app-sidebar-nav {
+  scrollbar-color: rgba(5, 5, 5, 0.18) transparent;
+}
+
+.app-sidebar-nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.app-sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app-sidebar-nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.app-sidebar-nav:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.app-sidebar.light .app-sidebar-nav::-webkit-scrollbar-thumb {
+  background: rgba(5, 5, 5, 0.18);
+}
+
+.app-sidebar.light .app-sidebar-nav:hover::-webkit-scrollbar-thumb {
+  background: rgba(5, 5, 5, 0.32);
 }
 
 .app-sidebar-section {
@@ -239,7 +270,15 @@ body {
 }
 
 .app-card .ant-form > .ant-form-item.app-form-actions {
-  margin-top: 8px;
+  margin-top: 24px;
+}
+
+.app-card .ant-form > .ant-form-item.app-form-actions:not(:last-child) {
+  margin-bottom: 24px !important;
+}
+
+.app-card .ant-form > .grid > .ant-form-item {
+  margin-bottom: 0 !important;
 }
 
 .app-card .ant-card-body > * + * {
@@ -308,6 +347,28 @@ main.light::-webkit-scrollbar-track {
 
 main.dark::-webkit-scrollbar-track {
   background: #000000;
+}
+
+.about-modal .ant-modal-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(107, 114, 128, 0.55) transparent;
+}
+
+.about-modal .ant-modal-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.about-modal .ant-modal-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.about-modal .ant-modal-body::-webkit-scrollbar-thumb {
+  border-radius: 5px;
+  background: rgba(107, 114, 128, 0.55);
+}
+
+.about-modal .ant-modal-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(107, 114, 128, 0.8);
 }
 
 @layer utilities {

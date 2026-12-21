@@ -90,7 +90,7 @@ function TextHashPanel({ hashId }: HashPanelProps) {
           </Form.Item>
         </div>
 
-        <Form.Item>
+        <Form.Item className="app-form-actions">
           <div className="flex flex-wrap gap-2">
             <Button
               type="primary"
@@ -308,7 +308,7 @@ function FileHashPanel({ hashId }: HashPanelProps) {
           </div>
         </Form.Item>
 
-        <Form.Item>
+        <Form.Item className="app-form-actions">
           <div className="flex flex-wrap gap-2">
             <Button
               type="primary"
