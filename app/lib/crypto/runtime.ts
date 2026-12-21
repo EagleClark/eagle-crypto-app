@@ -18,6 +18,14 @@ import { getEncryptionAlgorithmMeta } from './catalog';
 import { normalizeEncryptionKey } from './keyFormats';
 import { isTauriRuntime } from '../platform/fileIo';
 
+export interface FileProgressInfo {
+  operationId: string;
+  stage: string;
+  progress: number;
+  processed: number;
+  total: number;
+}
+
 async function invokeCrypto<T>(command: string, args: Record<string, unknown>): Promise<T> {
   const { invoke } = await import('@tauri-apps/api/core');
 
@@ -29,6 +37,40 @@ async function invokeCrypto<T>(command: string, args: Record<string, unknown>): 
         ? error
         : (error instanceof Error ? error.message : 'Rust 加密命令执行失败'),
     );
+  }
+}
+
+function createFileOperationId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+async function invokeCryptoWithFileProgress<T>(
+  command: string,
+  args: Record<string, unknown>,
+  onProgress?: (progress: FileProgressInfo) => void,
+): Promise<T> {
+  if (!onProgress) {
+    return invokeCrypto<T>(command, args);
+  }
+
+  const operationId = createFileOperationId();
+  const { listen } = await import('@tauri-apps/api/event');
+  let unlisten: (() => void) | undefined;
+
+  try {
+    unlisten = await listen<FileProgressInfo>('crypto-file-progress', (event) => {
+      if (event.payload.operationId === operationId) {
+        onProgress(event.payload);
+      }
+    });
+
+    return await invokeCrypto<T>(command, { ...args, operationId });
+  } finally {
+    unlisten?.();
   }
 }
 
@@ -195,6 +237,7 @@ export async function encryptFileRuntime(
   key: string,
   inputPath: string,
   outputPath: string,
+  onProgress?: (progress: FileProgressInfo) => void,
 ): Promise<void> {
   if (!isTauriRuntime()) {
     throw new CryptoError('浏览器模式不支持按路径加密文件');
@@ -204,12 +247,16 @@ export async function encryptFileRuntime(
     ? normalizeEncryptionKey(algorithmId, 'public', key)
     : key;
 
-  await invokeCrypto<void>('crypto_encrypt_file', {
-    algorithmId,
-    key: normalizedKey,
-    inputPath,
-    outputPath,
-  });
+  await invokeCryptoWithFileProgress<void>(
+    'crypto_encrypt_file',
+    {
+      algorithmId,
+      key: normalizedKey,
+      inputPath,
+      outputPath,
+    },
+    onProgress,
+  );
 }
 
 export async function decryptFileRuntime(
@@ -217,6 +264,7 @@ export async function decryptFileRuntime(
   key: string,
   inputPath: string,
   outputPath: string,
+  onProgress?: (progress: FileProgressInfo) => void,
 ): Promise<void> {
   if (!isTauriRuntime()) {
     throw new CryptoError('浏览器模式不支持按路径解密文件');
@@ -226,12 +274,16 @@ export async function decryptFileRuntime(
     ? normalizeEncryptionKey(algorithmId, 'private', key)
     : key;
 
-  await invokeCrypto<void>('crypto_decrypt_file', {
-    algorithmId,
-    key: normalizedKey,
-    inputPath,
-    outputPath,
-  });
+  await invokeCryptoWithFileProgress<void>(
+    'crypto_decrypt_file',
+    {
+      algorithmId,
+      key: normalizedKey,
+      inputPath,
+      outputPath,
+    },
+    onProgress,
+  );
 }
 
 export async function generateEncryptionKeyPairRuntime(

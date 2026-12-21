@@ -60,6 +60,8 @@ describe('关于弹窗', () => {
       'https://github.com/EagleClark/eagle-crypto-app',
     );
     expect(screen.getByTestId('about-url-author')).toHaveValue('https://eagle90.com');
+    expect(screen.getByTestId('about-disclaimer')).toHaveTextContent('非商业用途');
+    expect(screen.getByTestId('about-disclaimer')).toHaveTextContent('个人开发者');
 
     await user.click(screen.getByTestId('about-copy-project'));
     expect(writeText).toHaveBeenCalledWith('https://github.com/EagleClark/eagle-crypto-app');

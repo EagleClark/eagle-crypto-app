@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { InboxOutlined } from '@ant-design/icons';
 import type { UploadFile, UploadProps } from 'antd';
-import { Alert, Button, Card, Form, Input, message, Spin, Typography, Upload } from 'antd';
+import { Alert, Button, Card, Form, Input, message, Modal, Progress, Upload } from 'antd';
 import AlgorithmDirectory from '../components/AlgorithmDirectory';
 import AlgorithmSecurityAlert from '../components/AlgorithmSecurityAlert';
 import AlgorithmSelect from '../components/AlgorithmSelect';
@@ -19,6 +19,7 @@ import {
   encryptBytesRuntime,
   encryptFileRuntime,
   generateEncryptionKeyPairRuntime,
+  type FileProgressInfo,
 } from '../lib/crypto/runtime';
 import {
   buildOutputFileName,
@@ -37,6 +38,43 @@ const FILE_ALGORITHMS = listEncryptionAlgorithms({ fileMode: true });
 const DEFAULT_ALGORITHM = 'aes-256-gcm';
 const FILE_INPUT_ID = 'file-crypto-input';
 
+interface FileOperationProgress {
+  mode: 'encrypt' | 'decrypt';
+  stage: string;
+  progress: number;
+  processed: number;
+  total: number;
+}
+
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B';
+  }
+
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / 1024 ** index;
+
+  return `${index === 0 || value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
+}
+
+function getProgressStageLabel(stage: string, mode: 'encrypt' | 'decrypt'): string {
+  switch (stage) {
+    case 'read':
+      return '正在读取文件…';
+    case 'encrypt':
+      return '正在加密（计算密钥与密文）…';
+    case 'decrypt':
+      return '正在解密（校验并还原数据）…';
+    case 'write':
+      return '正在写入文件…';
+    case 'done':
+      return '处理完成';
+    default:
+      return mode === 'encrypt' ? '正在准备加密…' : '正在准备解密…';
+  }
+}
+
 export default function FileCrypto() {
   const [messageApi, contextHolder] = message.useMessage();
   const [algorithmId, setAlgorithmId] = useState(DEFAULT_ALGORITHM);
@@ -47,6 +85,7 @@ export default function FileCrypto() {
   const [privateKey, setPrivateKey] = useState('');
   const [generating, setGenerating] = useState(false);
   const [spinning, setSpinning] = useState(false);
+  const [operationProgress, setOperationProgress] = useState<FileOperationProgress | null>(null);
   const algorithm = useMemo(() => getEncryptionAlgorithmMeta(algorithmId), [algorithmId]);
   const isAsymmetric = algorithm.keyType === 'keypair';
 
@@ -195,17 +234,51 @@ export default function FileCrypto() {
         }
       }
 
+      const useDesktopFileCommand = isTauriRuntime() && Boolean(selectedFile.path) && Boolean(tauriOutputPath);
+      const initialStage = useDesktopFileCommand
+        ? 'read'
+        : (mode === 'encrypt' ? 'encrypt' : 'decrypt');
+
+      setOperationProgress({
+        mode,
+        stage: initialStage,
+        progress: useDesktopFileCommand ? 0 : 10,
+        processed: 0,
+        total: selectedFile.bytes?.length ?? 0,
+      });
       setSpinning(true);
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       let saved = false;
 
-      if (isTauriRuntime() && selectedFile.path && tauriOutputPath) {
-        // 桌面端：Rust 直接读取源文件、加解密并原子写入目标文件，避免大文件 Base64 往返。
+      if (useDesktopFileCommand && selectedFile.path && tauriOutputPath) {
+        // 桌面端：Rust 直接读取源文件、加解密并原子写入目标文件，并实时回传阶段进度。
+        const handleProgress = (progress: FileProgressInfo) => {
+          setOperationProgress({
+            mode,
+            stage: progress.stage,
+            progress: progress.progress,
+            processed: progress.processed,
+            total: progress.total,
+          });
+        };
+
         if (mode === 'encrypt') {
-          await encryptFileRuntime(algorithmId, operationKey, selectedFile.path, tauriOutputPath);
+          await encryptFileRuntime(
+            algorithmId,
+            operationKey,
+            selectedFile.path,
+            tauriOutputPath,
+            handleProgress,
+          );
         } else {
-          await decryptFileRuntime(algorithmId, operationKey, selectedFile.path, tauriOutputPath);
+          await decryptFileRuntime(
+            algorithmId,
+            operationKey,
+            selectedFile.path,
+            tauriOutputPath,
+            handleProgress,
+          );
         }
         saved = true;
       } else {
@@ -213,12 +286,41 @@ export default function FileCrypto() {
           throw new CryptoError('无法读取文件内容，请重新选择文件');
         }
 
+        // 浏览器预览：文件内容已经在选择时读入内存，这里给出真实的阶段进度。
+        setOperationProgress({
+          mode,
+          stage: mode === 'encrypt' ? 'encrypt' : 'decrypt',
+          progress: 10,
+          processed: 0,
+          total: selectedFile.bytes.length,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
         const result = mode === 'encrypt'
           ? await encryptBytesRuntime(algorithmId, selectedFile.bytes, operationKey)
           : await decryptBytesRuntime(algorithmId, selectedFile.bytes, operationKey);
 
+        setOperationProgress({
+          mode,
+          stage: 'write',
+          progress: 70,
+          processed: 0,
+          total: result.length,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
         const savedPath = await saveBytes(result, suggestedName);
         saved = savedPath !== null;
+
+        if (saved) {
+          setOperationProgress({
+            mode,
+            stage: 'done',
+            progress: 100,
+            processed: result.length,
+            total: result.length,
+          });
+        }
       }
 
       if (saved) {
@@ -240,19 +342,61 @@ export default function FileCrypto() {
       );
     } finally {
       setSpinning(false);
+      setOperationProgress(null);
     }
   };
+
+  const progressPercent = operationProgress
+    ? Math.max(0, Math.min(100, Math.round(operationProgress.progress)))
+    : 0;
+  const progressStageText = operationProgress
+    ? getProgressStageLabel(operationProgress.stage, operationProgress.mode)
+    : '';
+  const progressDetail = operationProgress
+    && (operationProgress.stage === 'read' || operationProgress.stage === 'write')
+    && operationProgress.total > 0
+    ? `已处理 ${formatFileSize(operationProgress.processed)} / ${formatFileSize(operationProgress.total)}`
+    : '';
 
   return (
     <div className="app-page">
       {contextHolder}
-      <Spin spinning={spinning} fullscreen description="文件处理中......" />
       <Alert
         type="info"
         showIcon
         title="文件加密 / 解密"
         description="点击或拖拽文件到下方区域，选择算法并输入口令 / 密钥即可加密或解密。桌面端由 Rust 直接处理文件内容；Base64、Hex 等编码功能已移至「编码」页面。"
       />
+
+      <Modal
+        open={operationProgress !== null}
+        title={operationProgress?.mode === 'encrypt' ? '正在加密文件' : '正在解密文件'}
+        footer={null}
+        closable={false}
+        mask={{ closable: false }}
+        keyboard={false}
+        centered
+        destroyOnHidden
+        width={460}
+      >
+        {operationProgress && (
+          <div data-testid="file-crypto-progress">
+            <Progress percent={progressPercent} status="active" showInfo={false} />
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span data-testid="file-crypto-progress-stage">{progressStageText}</span>
+              <strong data-testid="file-crypto-progress-percent">{progressPercent}%</strong>
+            </div>
+            {progressDetail && (
+              <div
+                className="mt-2 text-sm opacity-70"
+                data-testid="file-crypto-progress-bytes"
+              >
+                {progressDetail}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         <Card title="选择文件并处理" className="app-card">
@@ -373,18 +517,6 @@ export default function FileCrypto() {
         <div className="space-y-4">
           <Card title="算法安全性" className="app-card">
             <AlgorithmSecurityAlert algorithm={algorithm} />
-          </Card>
-
-          <Card title="性能与安全说明" className="app-card">
-            <Typography.Paragraph style={{ marginBottom: 8 }}>
-              桌面端使用 Rust 实现加解密、数字签名与按路径文件处理，大文件无需在
-              JS 与 Rust 之间来回转换；浏览器预览使用 TypeScript 回退实现，
-              功能与格式保持一致。
-            </Typography.Paragraph>
-            <Typography.Paragraph style={{ marginBottom: 0 }} type="secondary">
-              安全算法使用 PBKDF2-HMAC-SHA512（210,000 次）派生密钥，每次加密生成随机盐与
-              nonce / IV；非对称算法支持 RSA-OAEP 与 SM2，并支持公钥、私钥或 X.509 证书。
-            </Typography.Paragraph>
           </Card>
         </div>
       </div>

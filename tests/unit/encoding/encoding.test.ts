@@ -65,9 +65,23 @@ describe('文件编码', () => {
 });
 
 describe('摘要算法', () => {
-  it('提供 SHA-256 / SHA-512 / SM3，并符合已知测试向量', () => {
-    expect(HASH_ALGORITHMS.map((algorithm) => algorithm.id)).toEqual(['sha256', 'sha512', 'sm3']);
+  it('提供 MD5 / SHA-1 / SHA-2 / RIPEMD-160 / SM3，并符合已知测试向量', () => {
+    expect(HASH_ALGORITHMS.map((algorithm) => algorithm.id)).toEqual([
+      'md5',
+      'sha1',
+      'sha224',
+      'sha256',
+      'sha384',
+      'sha512',
+      'ripemd160',
+      'sm3',
+    ]);
 
+    expect(computeHash('md5', 'abc')).toBe('900150983cd24fb0d6963f7d28e17f72');
+    expect(computeHash('sha1', 'abc')).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
+    expect(computeHash('sha224', 'abc')).toBe(
+      '23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7',
+    );
     expect(computeHash('sha256', 'abc')).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
@@ -77,12 +91,18 @@ describe('摘要算法', () => {
     expect(computeHash('sha512', 'abc')).toBe(
       'ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f',
     );
+    expect(computeHash('sha384', 'abc')).toBe(
+      'cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7',
+    );
+    expect(computeHash('ripemd160', 'abc')).toBe('8eb208f7e05d987a9b044a8e98c6b087f15a0bfc');
   });
 
   it('中文与 emoji 也能计算摘要，未知算法报错', () => {
+    expect(computeHash('md5', '摘要 🔐')).toMatch(/^[0-9a-f]{32}$/);
+    expect(computeHash('sha1', '摘要 🔐')).toMatch(/^[0-9a-f]{40}$/);
     expect(computeHash('sha256', '摘要 🔐')).toMatch(/^[0-9a-f]{64}$/);
     expect(computeHash('sha512', '摘要 🔐')).toMatch(/^[0-9a-f]{128}$/);
     expect(computeHash('sm3', '摘要 🔐')).toMatch(/^[0-9a-f]{64}$/);
-    expect(() => computeHash('md5', 'x')).toThrow(CryptoError);
+    expect(() => computeHash('sha3-256', 'x')).toThrow(CryptoError);
   });
 });

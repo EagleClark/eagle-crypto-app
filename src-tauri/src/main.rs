@@ -10,6 +10,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::Emitter;
 
 fn main() {
   tauri::Builder::default()
@@ -56,7 +57,14 @@ fn write_file_base64(path: String, contents: String) -> Result<(), String> {
     .map_err(|error| format!("无法写入文件 {path}：{error}"))
 }
 
-pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_bytes_atomic_with_progress<F>(
+  path: &Path,
+  bytes: &[u8],
+  mut on_progress: F,
+) -> std::io::Result<()>
+where
+  F: FnMut(u64, u64),
+{
   let file_name = path.file_name().ok_or_else(|| {
     std::io::Error::new(std::io::ErrorKind::InvalidInput, "保存路径缺少文件名")
   })?;
@@ -86,7 +94,19 @@ pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<(
 
   let result = (|| {
     let mut file = File::create(&temp_path)?;
-    file.write_all(bytes)?;
+    let total = bytes.len() as u64;
+    let mut written = 0u64;
+
+    if bytes.is_empty() {
+      on_progress(0, 0);
+    } else {
+      for chunk in bytes.chunks(1024 * 1024) {
+        file.write_all(chunk)?;
+        written += chunk.len() as u64;
+        on_progress(written, total);
+      }
+    }
+
     file.sync_all()?;
     drop(file);
 
@@ -100,6 +120,10 @@ pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<(
   }
 
   result
+}
+
+pub(crate) fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+  write_bytes_atomic_with_progress(path, bytes, |_, _| {})
 }
 
 #[tauri::command]
@@ -130,24 +154,90 @@ fn crypto_decrypt_bytes(algorithm_id: String, data: String, key: String) -> Resu
   Ok(STANDARD.encode(decrypted))
 }
 
-#[tauri::command]
-fn crypto_encrypt_file(
-  algorithm_id: String,
-  key: String,
-  input_path: String,
-  output_path: String,
-) -> Result<(), String> {
-  crypto::encrypt_file(&algorithm_id, &key, &input_path, &output_path)
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileProgressEvent {
+  operation_id: String,
+  stage: &'static str,
+  progress: f64,
+  processed: u64,
+  total: u64,
 }
 
 #[tauri::command]
-fn crypto_decrypt_file(
+async fn crypto_encrypt_file(
+  app: tauri::AppHandle,
   algorithm_id: String,
   key: String,
   input_path: String,
   output_path: String,
+  operation_id: String,
 ) -> Result<(), String> {
-  crypto::decrypt_file(&algorithm_id, &key, &input_path, &output_path)
+  let app_handle = app.clone();
+
+  match tauri::async_runtime::spawn_blocking(move || {
+    crypto::encrypt_file_with_progress(
+      &algorithm_id,
+      &key,
+      &input_path,
+      &output_path,
+      |progress| {
+        let _ = app_handle.emit(
+          "crypto-file-progress",
+          FileProgressEvent {
+            operation_id: operation_id.clone(),
+            stage: progress.stage,
+            progress: progress.progress,
+            processed: progress.processed,
+            total: progress.total,
+          },
+        );
+      },
+    )
+  })
+  .await
+  {
+    Ok(result) => result,
+    Err(error) => Err(format!("文件处理任务失败：{error}")),
+  }
+}
+
+#[tauri::command]
+async fn crypto_decrypt_file(
+  app: tauri::AppHandle,
+  algorithm_id: String,
+  key: String,
+  input_path: String,
+  output_path: String,
+  operation_id: String,
+) -> Result<(), String> {
+  let app_handle = app.clone();
+
+  match tauri::async_runtime::spawn_blocking(move || {
+    crypto::decrypt_file_with_progress(
+      &algorithm_id,
+      &key,
+      &input_path,
+      &output_path,
+      |progress| {
+        let _ = app_handle.emit(
+          "crypto-file-progress",
+          FileProgressEvent {
+            operation_id: operation_id.clone(),
+            stage: progress.stage,
+            progress: progress.progress,
+            processed: progress.processed,
+            total: progress.total,
+          },
+        );
+      },
+    )
+  })
+  .await
+  {
+    Ok(result) => result,
+    Err(error) => Err(format!("文件处理任务失败：{error}")),
+  }
 }
 
 #[tauri::command]

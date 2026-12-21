@@ -1,16 +1,17 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   CodeOutlined,
-  FileImageOutlined,
+  FileProtectOutlined,
   FileTextOutlined,
-  FormOutlined,
+  HighlightOutlined,
   InfoCircleOutlined,
-  LockOutlined,
   MoonOutlined,
-  SafetyCertificateOutlined,
+  PictureOutlined,
+  SignatureOutlined,
   SunOutlined,
 } from '@ant-design/icons';
 import { usePathname } from 'next/navigation';
@@ -38,7 +39,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         href: ROUTER_MAP['/file_crypto'].path,
         label: ROUTER_MAP['/file_crypto'].title,
-        icon: <LockOutlined />,
+        icon: <FileProtectOutlined />,
       },
       {
         href: ROUTER_MAP['/text_crypto'].path,
@@ -54,7 +55,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         href: ROUTER_MAP['/signature'].path,
         label: ROUTER_MAP['/signature'].title,
-        icon: <FormOutlined />,
+        icon: <SignatureOutlined />,
       },
     ],
   },
@@ -76,12 +77,12 @@ const NAV_SECTIONS: NavSection[] = [
       {
         href: ROUTER_MAP['/text_steganography'].path,
         label: ROUTER_MAP['/text_steganography'].title,
-        icon: <FileTextOutlined />,
+        icon: <HighlightOutlined />,
       },
       {
         href: ROUTER_MAP['/image_steganography'].path,
         label: ROUTER_MAP['/image_steganography'].title,
-        icon: <FileImageOutlined />,
+        icon: <PictureOutlined />,
       },
     ],
   },
@@ -96,7 +97,7 @@ export default function Aside() {
     <div className={`app-sidebar ${theme}`}>
       <div className="app-sidebar-brand">
         <div className="app-sidebar-brand-icon">
-          <SafetyCertificateOutlined />
+          <Image src="/app-icon.png" alt="Eagle Crypto" width={36} height={36} priority />
         </div>
         <div className="app-sidebar-brand-text">
           <div className="app-sidebar-brand-title">Eagle Crypto</div>

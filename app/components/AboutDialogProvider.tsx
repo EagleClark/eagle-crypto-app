@@ -152,6 +152,7 @@ export function AboutDialogProvider({ children }: { children: React.ReactNode })
         }
         footer={null}
         width={620}
+        styles={{ body: { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } }}
         onCancel={() => setTarget(null)}
         destroyOnHidden
       >
@@ -190,6 +191,21 @@ export function AboutDialogProvider({ children }: { children: React.ReactNode })
               </Space>
             </div>
           ))}
+
+          <div
+            className="rounded-lg border border-solid border-gray-200 p-3"
+            data-testid="about-disclaimer"
+          >
+            <Typography.Title level={5} style={{ marginTop: 0 }}>
+              免责声明
+            </Typography.Title>
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+              本项目由个人开发者出于兴趣与学习目的开发和维护，仅用于学习、研究、技术交流和非商业用途，
+              未经作者许可请勿用于商业用途。软件按“现状”提供，不附带任何明示或暗示的担保；
+              因使用或无法使用本软件产生的任何直接或间接后果，均由使用者自行承担，作者不承担责任。
+              请遵守当地法律法规，勿将本工具用于违法、侵权或未经授权的用途，也请不要使用标记为“不安全”的算法保护真实敏感数据。
+            </Typography.Paragraph>
+          </div>
 
           <div className="text-sm opacity-70">
             eagle-crypto-app v{packageJson.version} · 作者 Eagle Clark · MIT License

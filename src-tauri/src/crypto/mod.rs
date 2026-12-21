@@ -9,6 +9,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use sha2::{Digest, Sha256, Sha512};
 use std::fs;
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 const PBKDF2_ITERATIONS: u32 = 210_000;
@@ -16,6 +17,8 @@ const INSECURE_KDF_ITERATIONS: u32 = 10_000;
 const ENVELOPE_MAGIC: &[u8] = b"EC2";
 const LEGACY_CHUNK_SIZE: usize = 512;
 const LEGACY_CIPHER_CHUNK_SIZE: usize = 528;
+const FILE_READ_PROGRESS_END: f64 = 35.0;
+const FILE_CRYPTO_PROGRESS_END: f64 = 70.0;
 
 struct AlgorithmSpec {
   id: &'static str,
@@ -1233,30 +1236,216 @@ pub fn decrypt_text(algorithm_id: &str, cipher: &str, key: &str) -> Result<Strin
   String::from_utf8(plain).map_err(|_| "解密结果不是有效的 UTF-8 文本".to_string())
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct FileProgress {
+  pub stage: &'static str,
+  pub progress: f64,
+  pub processed: u64,
+  pub total: u64,
+}
+
+fn read_file_with_progress<F>(
+  input_path: &str,
+  report: &mut F,
+) -> Result<(Vec<u8>, u64), String>
+where
+  F: FnMut(FileProgress),
+{
+  let file = fs::File::open(input_path)
+    .map_err(|error| format!("无法读取文件 {input_path}：{error}"))?;
+  let total = file.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+  let mut reader = BufReader::new(file);
+  let mut data = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
+  let mut buffer = vec![0u8; 1024 * 1024];
+  let mut processed = 0u64;
+
+  report(FileProgress {
+    stage: "read",
+    progress: 0.0,
+    processed: 0,
+    total,
+  });
+
+  loop {
+    let read = reader
+      .read(&mut buffer)
+      .map_err(|error| format!("无法读取文件 {input_path}：{error}"))?;
+
+    if read == 0 {
+      break;
+    }
+
+    data.extend_from_slice(&buffer[..read]);
+    processed += read as u64;
+    let ratio = if total == 0 {
+      1.0
+    } else {
+      processed as f64 / total as f64
+    };
+
+    report(FileProgress {
+      stage: "read",
+      progress: ratio * FILE_READ_PROGRESS_END,
+      processed,
+      total,
+    });
+  }
+
+  Ok((data, total))
+}
+
+/// 读取文件并用指定算法加密，同时通过回调报告真实的处理阶段与字节进度。
+pub fn encrypt_file_with_progress<F>(
+  algorithm_id: &str,
+  key: &str,
+  input_path: &str,
+  output_path: &str,
+  mut on_progress: F,
+) -> Result<(), String>
+where
+  F: FnMut(FileProgress),
+{
+  let mut last_stage: &'static str = "";
+  let mut last_percent = -1i32;
+  let mut report = |progress: FileProgress| {
+    let percent = progress.progress.floor() as i32;
+
+    if progress.stage != last_stage || percent != last_percent {
+      last_stage = progress.stage;
+      last_percent = percent;
+      on_progress(progress);
+    }
+  };
+
+  let (input, _) = read_file_with_progress(input_path, &mut report)?;
+  let input_len = input.len() as u64;
+  report(FileProgress {
+    stage: "encrypt",
+    progress: FILE_READ_PROGRESS_END,
+    processed: 0,
+    total: input_len,
+  });
+  let encrypted = encrypt_bytes(algorithm_id, &input, key)?;
+  report(FileProgress {
+    stage: "encrypt",
+    progress: FILE_CRYPTO_PROGRESS_END,
+    processed: input_len,
+    total: input_len,
+  });
+  let output_len = encrypted.len() as u64;
+
+  super::write_bytes_atomic_with_progress(Path::new(output_path), &encrypted, |written, total| {
+    let ratio = if total == 0 {
+      1.0
+    } else {
+      written as f64 / total as f64
+    };
+
+    report(FileProgress {
+      stage: "write",
+      progress: FILE_CRYPTO_PROGRESS_END
+        + ratio * (100.0 - FILE_CRYPTO_PROGRESS_END),
+      processed: written,
+      total,
+    });
+  })
+  .map_err(|error| format!("无法写入文件 {output_path}：{error}"))?;
+
+  report(FileProgress {
+    stage: "done",
+    progress: 100.0,
+    processed: output_len,
+    total: output_len,
+  });
+  Ok(())
+}
+
+/// 读取文件并用指定算法解密，同时通过回调报告真实的处理阶段与字节进度。
+pub fn decrypt_file_with_progress<F>(
+  algorithm_id: &str,
+  key: &str,
+  input_path: &str,
+  output_path: &str,
+  mut on_progress: F,
+) -> Result<(), String>
+where
+  F: FnMut(FileProgress),
+{
+  let mut last_stage: &'static str = "";
+  let mut last_percent = -1i32;
+  let mut report = |progress: FileProgress| {
+    let percent = progress.progress.floor() as i32;
+
+    if progress.stage != last_stage || percent != last_percent {
+      last_stage = progress.stage;
+      last_percent = percent;
+      on_progress(progress);
+    }
+  };
+
+  let (input, _) = read_file_with_progress(input_path, &mut report)?;
+  let input_len = input.len() as u64;
+  report(FileProgress {
+    stage: "decrypt",
+    progress: FILE_READ_PROGRESS_END,
+    processed: 0,
+    total: input_len,
+  });
+  let decrypted = decrypt_bytes(algorithm_id, &input, key)?;
+  report(FileProgress {
+    stage: "decrypt",
+    progress: FILE_CRYPTO_PROGRESS_END,
+    processed: input_len,
+    total: input_len,
+  });
+  let output_len = decrypted.len() as u64;
+
+  super::write_bytes_atomic_with_progress(Path::new(output_path), &decrypted, |written, total| {
+    let ratio = if total == 0 {
+      1.0
+    } else {
+      written as f64 / total as f64
+    };
+
+    report(FileProgress {
+      stage: "write",
+      progress: FILE_CRYPTO_PROGRESS_END
+        + ratio * (100.0 - FILE_CRYPTO_PROGRESS_END),
+      processed: written,
+      total,
+    });
+  })
+  .map_err(|error| format!("无法写入文件 {output_path}：{error}"))?;
+
+  report(FileProgress {
+    stage: "done",
+    progress: 100.0,
+    processed: output_len,
+    total: output_len,
+  });
+  Ok(())
+}
+
 /// 读取文件并用指定算法加密，再以原子方式写入目标路径。
+#[allow(dead_code)]
 pub fn encrypt_file(
   algorithm_id: &str,
   key: &str,
   input_path: &str,
   output_path: &str,
 ) -> Result<(), String> {
-  let input = fs::read(input_path).map_err(|error| format!("无法读取文件 {input_path}：{error}"))?;
-  let encrypted = encrypt_bytes(algorithm_id, &input, key)?;
-  super::write_bytes_atomic(Path::new(output_path), &encrypted)
-    .map_err(|error| format!("无法写入文件 {output_path}：{error}"))
+  encrypt_file_with_progress(algorithm_id, key, input_path, output_path, |_| {})
 }
 
 /// 读取文件并用指定算法解密，再以原子方式写入目标路径。
+#[allow(dead_code)]
 pub fn decrypt_file(
   algorithm_id: &str,
   key: &str,
   input_path: &str,
   output_path: &str,
 ) -> Result<(), String> {
-  let input = fs::read(input_path).map_err(|error| format!("无法读取文件 {input_path}：{error}"))?;
-  let decrypted = decrypt_bytes(algorithm_id, &input, key)?;
-  super::write_bytes_atomic(Path::new(output_path), &decrypted)
-    .map_err(|error| format!("无法写入文件 {output_path}：{error}"))
+  decrypt_file_with_progress(algorithm_id, key, input_path, output_path, |_| {})
 }
 
 #[cfg(test)]
@@ -1416,6 +1605,73 @@ mod tests {
     encrypt_file("aes-256-gcm", "secret", input.to_str().unwrap(), encrypted.to_str().unwrap()).unwrap();
     decrypt_file("aes-256-gcm", "secret", encrypted.to_str().unwrap(), decrypted.to_str().unwrap()).unwrap();
     assert_eq!(fs::read(&decrypted).unwrap(), b"file crypto rust");
+
+    fs::remove_dir_all(&dir).unwrap();
+  }
+
+  #[test]
+  fn file_progress_reports_real_stages_and_bytes() {
+    let nonce = std::time::SystemTime::now()
+      .duration_since(std::time::UNIX_EPOCH)
+      .unwrap()
+      .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+      "eagle-crypto-progress-{}-{nonce}",
+      std::process::id()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let input_path = dir.join("input.bin");
+    let encrypted_path = dir.join("input.bin.enc");
+    let decrypted_path = dir.join("input.out");
+    let input: Vec<u8> = (0..3 * 1024 * 1024 + 17)
+      .map(|index| ((index * 31) & 0xff) as u8)
+      .collect();
+    fs::write(&input_path, &input).unwrap();
+
+    let mut encrypt_events = Vec::new();
+    encrypt_file_with_progress(
+      "xor",
+      "progress-key",
+      input_path.to_str().unwrap(),
+      encrypted_path.to_str().unwrap(),
+      |progress| encrypt_events.push(progress),
+    )
+    .unwrap();
+
+    assert!(!encrypt_events.is_empty());
+    assert!(encrypt_events.iter().any(|progress| progress.stage == "read"));
+    assert!(encrypt_events.iter().any(|progress| progress.stage == "encrypt"));
+    assert!(encrypt_events.iter().any(|progress| progress.stage == "write"));
+    assert!(encrypt_events
+      .windows(2)
+      .all(|pair| pair[1].progress >= pair[0].progress));
+    assert_eq!(
+      encrypt_events
+        .iter()
+        .filter(|progress| progress.stage == "read")
+        .last()
+        .unwrap()
+        .processed,
+      input.len() as u64
+    );
+    let last = encrypt_events.last().unwrap();
+    assert_eq!(last.stage, "done");
+    assert_eq!(last.progress, 100.0);
+
+    let mut decrypt_events = Vec::new();
+    decrypt_file_with_progress(
+      "xor",
+      "progress-key",
+      encrypted_path.to_str().unwrap(),
+      decrypted_path.to_str().unwrap(),
+      |progress| decrypt_events.push(progress),
+    )
+    .unwrap();
+
+    assert!(decrypt_events.iter().any(|progress| progress.stage == "decrypt"));
+    assert_eq!(decrypt_events.last().unwrap().stage, "done");
+    assert_eq!(decrypt_events.last().unwrap().progress, 100.0);
+    assert_eq!(fs::read(&decrypted_path).unwrap(), input);
 
     fs::remove_dir_all(&dir).unwrap();
   }

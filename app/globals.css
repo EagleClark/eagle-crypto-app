@@ -39,11 +39,14 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 11px;
-  font-size: 19px;
-  color: #fff;
-  background: linear-gradient(135deg, #1677ff 0%, #6c5ce7 100%);
-  box-shadow: 0 4px 10px rgba(22, 119, 255, 0.28);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.app-sidebar-brand-icon img {
+  width: 36px;
+  height: 36px;
+  display: block;
 }
 
 .app-sidebar-brand-text {
