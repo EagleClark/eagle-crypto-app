@@ -187,7 +187,7 @@ function generateSyncKeyPair(algorithmId: SignatureAlgorithmMeta['id']): Signatu
       const keyPair = sm2.generateKeyPairHex();
       const publicKey = keyPair.publicKey.length === 128 ? `04${keyPair.publicKey}` : keyPair.publicKey;
       return {
-        privateKey: keyPair.privateKey.toLowerCase(),
+        privateKey: keyPair.privateKey.toLowerCase().padStart(64, '0'),
         publicKey: publicKey.toLowerCase(),
       };
     }

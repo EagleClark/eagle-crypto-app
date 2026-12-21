@@ -8,7 +8,7 @@ import {
   encodeText,
   getEncoding,
 } from '@/app/lib/encoding';
-import { HASH_ALGORITHMS, computeHash } from '@/app/lib/encoding/hash';
+import { HASH_ALGORITHMS, computeHash, computeHashBytes } from '@/app/lib/encoding/hash';
 
 describe('编码元数据', () => {
   it('编码列表不包含安全级别标记', () => {
@@ -76,6 +76,16 @@ describe('摘要算法', () => {
       'ripemd160',
       'sm3',
     ]);
+    expect(HASH_ALGORITHMS.map((algorithm) => algorithm.secure)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
 
     expect(computeHash('md5', 'abc')).toBe('900150983cd24fb0d6963f7d28e17f72');
     expect(computeHash('sha1', 'abc')).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
@@ -104,5 +114,13 @@ describe('摘要算法', () => {
     expect(computeHash('sha512', '摘要 🔐')).toMatch(/^[0-9a-f]{128}$/);
     expect(computeHash('sm3', '摘要 🔐')).toMatch(/^[0-9a-f]{64}$/);
     expect(() => computeHash('sha3-256', 'x')).toThrow(CryptoError);
+  });
+
+  it('文件字节可以直接计算摘要，结果与文本编码一致', () => {
+    const bytes = new TextEncoder().encode('file hash abc');
+    expect(computeHashBytes('md5', bytes)).toBe('a6ac6d1a02a365fd16a09ef88884dcfe');
+    expect(computeHashBytes('sha256', bytes)).toBe(
+      'e7471ecd90d42bcc711bfde00139d4a55e3228bb4fb713a92286e491094aa71b',
+    );
   });
 });

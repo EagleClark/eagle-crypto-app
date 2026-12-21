@@ -1,6 +1,6 @@
 {
   "name": "eagle-crypto-app",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "本地加解密、数字签名、编码与隐写学习工具",
   "license": "MIT",
   "author": "Eagle Clark",
