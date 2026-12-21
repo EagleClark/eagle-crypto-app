@@ -50,5 +50,14 @@ test.describe('摘要 / 哈希', () => {
     await expect(page.getByTestId('hash-file-output')).toHaveValue(
       createHash('sha256').update(content).digest('hex'),
     );
+
+    const spacing = await page.evaluate(() => {
+      const actionItem = document.querySelector('[data-testid="hash-file-compute"]')?.closest('.ant-form-item');
+      const resultItem = document.querySelector('[data-testid="hash-file-output"]')?.closest('.ant-form-item');
+      if (!actionItem || !resultItem) return null;
+      return resultItem.getBoundingClientRect().top - actionItem.getBoundingClientRect().bottom;
+    });
+    expect(spacing).not.toBeNull();
+    expect(spacing!).toBeGreaterThanOrEqual(12);
   });
 });

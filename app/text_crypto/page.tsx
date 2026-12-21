@@ -165,7 +165,7 @@ export default function TextCryptoPage() {
 
       <Card title="算法与密钥" className="app-card">
         <Form layout="vertical">
-          <div className="grid grid-cols-1 gap-x-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-4 xl:grid-cols-2">
             <Form.Item label="加解密算法" style={{ marginBottom: 0 }}>
               <AlgorithmSelect
                 algorithms={TEXT_ALGORITHMS}

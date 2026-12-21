@@ -229,6 +229,10 @@ body {
   margin-bottom: 0;
 }
 
+.app-card .ant-form > .ant-form-item:not(:last-child) {
+  margin-bottom: 16px !important;
+}
+
 .app-card .ant-form > .ant-alert,
 .app-card .ant-form > .ant-card {
   margin-top: 16px;
