@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import KeyExchangePage from '@/app/key_exchange/page';
+import { chooseAlgorithm } from '../helpers/ui';
 
 describe('ECDH 密钥协商与加密页面', () => {
   it('完整流程：两对密钥、共享密钥一致、使用共享密钥加解密文本', async () => {
@@ -45,6 +46,22 @@ describe('ECDH 密钥协商与加密页面', () => {
     await user.click(screen.getByTestId('ecdh-text-decrypt'));
     await waitFor(
       () => expect(screen.getByTestId('ecdh-text-output')).toHaveValue('ECDH 共享密钥文本加密测试'),
+      { timeout: 15_000 },
+    );
+
+    await chooseAlgorithm(user, 'ecdh-content-algorithm-select', 'XChaCha20-Poly1305（安全）');
+    await user.clear(screen.getByTestId('ecdh-text-plain'));
+    await user.type(screen.getByTestId('ecdh-text-plain'), 'ECDH 共享密钥 XChaCha20 测试');
+    await user.click(screen.getByTestId('ecdh-text-encrypt'));
+    await waitFor(
+      () => {
+        expect((screen.getByTestId('ecdh-text-cipher') as HTMLTextAreaElement).value.length).toBeGreaterThan(40);
+      },
+      { timeout: 15_000 },
+    );
+    await user.click(screen.getByTestId('ecdh-text-decrypt'));
+    await waitFor(
+      () => expect(screen.getByTestId('ecdh-text-output')).toHaveValue('ECDH 共享密钥 XChaCha20 测试'),
       { timeout: 15_000 },
     );
   });

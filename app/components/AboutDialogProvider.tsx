@@ -156,7 +156,7 @@ export function AboutDialogProvider({ children }: { children: React.ReactNode })
         onCancel={() => setTarget(null)}
         destroyOnHidden
       >
-        <div className="space-y-4" data-testid="about-dialog">
+        <div className="app-stack" data-testid="about-dialog">
           {links.map((link) => (
             <div key={link.key} className="rounded-lg border border-solid border-gray-200 p-3">
               <Typography.Title level={5} style={{ marginTop: 0 }}>

@@ -1,15 +1,11 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { Button, Card, Form, Input, message, Progress, Tabs, Typography } from 'antd';
-import {
-  CopyOutlined,
-  DeleteOutlined,
-  FolderOpenOutlined,
-  LockOutlined,
-  UnlockOutlined,
-} from '@ant-design/icons';
-import { CryptoError } from '../lib/crypto';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { InboxOutlined, CopyOutlined, DeleteOutlined, LockOutlined, UnlockOutlined } from '@ant-design/icons';
+import type { UploadFile, UploadProps } from 'antd';
+import { Button, Form, Input, message, Modal, Progress, Tabs, Upload } from 'antd';
+import AlgorithmSelect from '../components/AlgorithmSelect';
+import { CryptoError, listAlgorithmMeta } from '../lib/crypto';
 import {
   decryptBytesRuntime,
   decryptFileRuntime,
@@ -21,6 +17,7 @@ import {
 } from '../lib/crypto/runtime';
 import {
   buildOutputFileName,
+  fileNameFromPath,
   isTauriRuntime,
   pickTauriFilePath,
   pickTauriSavePath,
@@ -31,6 +28,11 @@ import {
 import { copyToClipboard } from '../lib/platform/clipboard';
 
 const { TextArea } = Input;
+const { Dragger } = Upload;
+const FILE_INPUT_ID = 'ecdh-file-input';
+const CONTENT_ALGORITHMS = listAlgorithmMeta({ textMode: true, fileMode: true }).filter(
+  (algorithm) => algorithm.secure,
+);
 
 interface SharedSecretContentProps {
   sharedSecret: string;
@@ -75,14 +77,25 @@ function getFileStageLabel(stage: string, mode: 'encrypt' | 'decrypt'): string {
 
 export default function SharedSecretContent({ sharedSecret }: SharedSecretContentProps) {
   const [messageApi, contextHolder] = message.useMessage();
+  const [contentAlgorithmId, setContentAlgorithmId] = useState('aes-256-gcm');
   const [plainText, setPlainText] = useState('');
   const [cipherText, setCipherText] = useState('');
   const [outputText, setOutputText] = useState('');
   const [textLoading, setTextLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<PickedFile | null>(null);
+  const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [fileSpinning, setFileSpinning] = useState(false);
   const [fileProgress, setFileProgress] = useState<FileOperationProgress | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const contentAlgorithm = useMemo(
+    () => CONTENT_ALGORITHMS.find((algorithm) => algorithm.id === contentAlgorithmId) ?? CONTENT_ALGORITHMS[0],
+    [contentAlgorithmId],
+  );
+
+  const handleContentAlgorithmChange = (nextAlgorithmId: string) => {
+    setContentAlgorithmId(nextAlgorithmId);
+    setCipherText('');
+    setOutputText('');
+  };
 
   const handleTextEncrypt = async () => {
     if (plainText.length === 0) {
@@ -94,7 +107,7 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     try {
-      const result = await encryptTextRuntime('aes-256-gcm', plainText, sharedSecret);
+      const result = await encryptTextRuntime(contentAlgorithmId, plainText, sharedSecret);
       setCipherText(result);
       setOutputText('');
       messageApi.success('加密成功');
@@ -115,7 +128,7 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     try {
-      const result = await decryptTextRuntime('aes-256-gcm', cipherText, sharedSecret);
+      const result = await decryptTextRuntime(contentAlgorithmId, cipherText, sharedSecret);
       setOutputText(result);
       messageApi.success('解密成功');
     } catch (error) {
@@ -139,43 +152,95 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
     }
   };
 
+  const applyPickedFile = useCallback((file: PickedFile) => {
+    setSelectedFile(file);
+    setFileList([{ uid: '-1', name: file.name, status: 'done' }]);
+  }, []);
+
+  const clearPickedFile = useCallback(() => {
+    setSelectedFile(null);
+    setFileList([]);
+  }, []);
+
   const handlePickFile = async () => {
     if (fileSpinning) {
       return;
     }
 
     if (!isTauriRuntime()) {
-      fileInputRef.current?.click();
+      document.getElementById(FILE_INPUT_ID)?.click();
       return;
     }
 
     try {
       const picked = await pickTauriFilePath();
       if (picked) {
-        setSelectedFile(picked);
+        applyPickedFile(picked);
       }
     } catch (error) {
       messageApi.error(error instanceof Error ? error.message : '选择文件失败');
     }
   };
 
-  const handleBrowserFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
+  const handleBrowserFile = async (file: File) => {
+    try {
+      const bytes = await readBrowserFile(file);
+      applyPickedFile({ name: file.name, bytes });
+    } catch {
+      messageApi.error('读取文件失败，请重新选择');
+    }
+  };
 
-    if (!file) {
+  const draggerProps: UploadProps = {
+    id: FILE_INPUT_ID,
+    fileList,
+    showUploadList: false,
+    openFileDialogOnClick: false,
+    beforeUpload: (file) => {
+      void handleBrowserFile(file as File);
+      return false;
+    },
+  };
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
       return;
     }
 
-    try {
-      const bytes = await readBrowserFile(file);
-      setSelectedFile({ name: file.name, bytes });
-    } catch {
-      messageApi.error('读取文件失败，请重新选择');
-    } finally {
-      input.value = '';
-    }
-  };
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+
+    const register = async () => {
+      try {
+        const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+        const stop = await getCurrentWebviewWindow().onDragDropEvent((event) => {
+          if (event.payload.type !== 'drop' || event.payload.paths.length === 0) {
+            return;
+          }
+
+          const path = event.payload.paths[0];
+          if (!disposed) {
+            applyPickedFile({ name: fileNameFromPath(path), path });
+          }
+        });
+
+        if (disposed) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      } catch {
+        // 窗口拖拽事件不可用时不影响点击选择文件。
+      }
+    };
+
+    void register();
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [applyPickedFile]);
 
   const runFileOperation = async (mode: 'encrypt' | 'decrypt') => {
     if (!selectedFile) {
@@ -221,9 +286,9 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
         };
 
         if (mode === 'encrypt') {
-          await encryptFileRuntime('aes-256-gcm', sharedSecret, selectedFile.path, tauriOutputPath, handleProgress);
+          await encryptFileRuntime(contentAlgorithmId, sharedSecret, selectedFile.path, tauriOutputPath, handleProgress);
         } else {
-          await decryptFileRuntime('aes-256-gcm', sharedSecret, selectedFile.path, tauriOutputPath, handleProgress);
+          await decryptFileRuntime(contentAlgorithmId, sharedSecret, selectedFile.path, tauriOutputPath, handleProgress);
         }
         saved = true;
       } else {
@@ -241,8 +306,8 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         const result = mode === 'encrypt'
-          ? await encryptBytesRuntime('aes-256-gcm', selectedFile.bytes, sharedSecret)
-          : await decryptBytesRuntime('aes-256-gcm', selectedFile.bytes, sharedSecret);
+          ? await encryptBytesRuntime(contentAlgorithmId, selectedFile.bytes, sharedSecret)
+          : await decryptBytesRuntime(contentAlgorithmId, selectedFile.bytes, sharedSecret);
 
         setFileProgress({
           mode,
@@ -281,6 +346,9 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
   const progressPercent = fileProgress
     ? Math.max(0, Math.min(100, Math.round(fileProgress.progress)))
     : 0;
+  const progressStageText = fileProgress
+    ? getFileStageLabel(fileProgress.stage, fileProgress.mode)
+    : '';
   const progressDetail = fileProgress
     && (fileProgress.stage === 'read' || fileProgress.stage === 'write')
     && fileProgress.total > 0
@@ -365,102 +433,135 @@ export default function SharedSecretContent({ sharedSecret }: SharedSecretConten
   );
 
   const fileTab = (
-    <div>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        共享密钥一致后，任一方都可以用相同共享密钥加解密文件；请把密文与加密时使用的共享密钥通过可信渠道交给对方。
-      </Typography.Paragraph>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <input
-          ref={fileInputRef}
-          type="file"
-          id="ecdh-file-input"
-          data-testid="ecdh-file-input"
-          style={{ display: 'none' }}
-          onChange={(event) => void handleBrowserFile(event)}
-        />
-        <Button
-          size="large"
-          icon={<FolderOpenOutlined />}
-          disabled={fileSpinning}
-          data-testid="ecdh-file-choose"
-          onClick={() => void handlePickFile()}
-        >
-          选择文件
-        </Button>
-        <Button
-          size="large"
-          disabled={!selectedFile || fileSpinning}
-          data-testid="ecdh-file-clear"
-          onClick={() => setSelectedFile(null)}
-        >
-          清除
-        </Button>
-        <span className="opacity-75">
-          {selectedFile
-            ? `${selectedFile.name}${selectedFile.bytes ? `（${selectedFile.bytes.length} 字节）` : ''}`
-            : '未选择文件'}
-        </span>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="primary"
-          size="large"
-          icon={<LockOutlined />}
-          loading={fileSpinning}
-          disabled={!selectedFile}
-          data-testid="ecdh-file-encrypt"
-          onClick={() => void runFileOperation('encrypt')}
-        >
-          加密文件
-        </Button>
-        <Button
-          size="large"
-          icon={<UnlockOutlined />}
-          loading={fileSpinning}
-          disabled={!selectedFile}
-          data-testid="ecdh-file-decrypt"
-          onClick={() => void runFileOperation('decrypt')}
-        >
-          解密文件
-        </Button>
-      </div>
-      {fileProgress && (
-        <Card size="small" className="mt-4" data-testid="ecdh-file-progress">
-          <Progress percent={progressPercent} status="active" showInfo={false} />
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <span data-testid="ecdh-file-progress-stage">
-              {getFileStageLabel(fileProgress.stage, fileProgress.mode)}
-            </span>
-            <strong data-testid="ecdh-file-progress-percent">{progressPercent}%</strong>
-          </div>
-          {progressDetail && (
-            <div className="mt-2 text-sm opacity-70" data-testid="ecdh-file-progress-bytes">
-              {progressDetail}
-            </div>
-          )}
-        </Card>
-      )}
-    </div>
+    <Form layout="vertical">
+      <Form.Item label="待处理文件">
+        <div className="h-44" onClick={() => void handlePickFile()} data-testid="ecdh-file-drop-zone">
+          <Dragger {...draggerProps}>
+            <p className="ant-upload-drag-icon">
+              <InboxOutlined />
+            </p>
+            <p className="ant-upload-text">
+              点击此区域或者拖拽文件到窗口以进行文件加密 / 解密
+            </p>
+            <p className="ant-upload-hint">
+              支持任意文件 · 当前算法：{contentAlgorithm.name}
+            </p>
+          </Dragger>
+        </div>
+      </Form.Item>
+
+      <Form.Item label="已选择的文件">
+        <div className="flex gap-2">
+          <Input
+            readOnly
+            placeholder="请选择文件"
+            size="large"
+            value={
+              selectedFile
+                ? `${selectedFile.name}${selectedFile.bytes ? `（${selectedFile.bytes.length} 字节）` : ''}`
+                : ''
+            }
+            data-testid="ecdh-selected-file-name"
+          />
+          <Button
+            size="large"
+            disabled={!selectedFile || fileSpinning}
+            data-testid="ecdh-file-clear"
+            onClick={clearPickedFile}
+          >
+            清除
+          </Button>
+        </div>
+      </Form.Item>
+
+      <Form.Item style={{ marginBottom: 0 }}>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="primary"
+            size="large"
+            className="min-w-32"
+            loading={fileSpinning}
+            data-testid="ecdh-file-encrypt"
+            onClick={() => void runFileOperation('encrypt')}
+          >
+            加密
+          </Button>
+          <Button
+            size="large"
+            className="min-w-32"
+            loading={fileSpinning}
+            data-testid="ecdh-file-decrypt"
+            onClick={() => void runFileOperation('decrypt')}
+          >
+            解密
+          </Button>
+        </div>
+      </Form.Item>
+    </Form>
   );
 
   return (
     <div>
       {contextHolder}
-      <Tabs
-        defaultActiveKey="text"
-        items={[
-          {
-            key: 'text',
-            label: '文本加密 / 解密',
-            children: textTab,
-          },
-          {
-            key: 'file',
-            label: '文件加密 / 解密',
-            children: fileTab,
-          },
-        ]}
-      />
+      <Modal
+        open={fileProgress !== null}
+        title={fileProgress?.mode === 'encrypt' ? '正在加密文件' : '正在解密文件'}
+        footer={null}
+        closable={false}
+        mask={{ closable: false }}
+        keyboard={false}
+        centered
+        destroyOnHidden
+        width={460}
+      >
+        {fileProgress && (
+          <div data-testid="ecdh-file-progress">
+            <Progress percent={progressPercent} status="active" showInfo={false} />
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span data-testid="ecdh-file-progress-stage">{progressStageText}</span>
+              <strong data-testid="ecdh-file-progress-percent">{progressPercent}%</strong>
+            </div>
+            {progressDetail && (
+              <div className="mt-2 text-sm opacity-70" data-testid="ecdh-file-progress-bytes">
+                {progressDetail}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <div className="app-stack">
+        <Form layout="vertical" style={{ marginBottom: 0 }}>
+          <Form.Item
+            label="内容加密算法（共享密钥作为口令）"
+            extra="只列出带完整性保护的安全算法；共享密钥会作为口令用于所选算法。"
+            style={{ marginBottom: 0 }}
+          >
+            <AlgorithmSelect
+              algorithms={CONTENT_ALGORITHMS}
+              value={contentAlgorithmId}
+              onChange={handleContentAlgorithmChange}
+              testId="ecdh-content-algorithm-select"
+            />
+          </Form.Item>
+        </Form>
+
+        <Tabs
+          defaultActiveKey="text"
+          items={[
+            {
+              key: 'text',
+              label: '文本加密 / 解密',
+              children: textTab,
+            },
+            {
+              key: 'file',
+              label: '文件加密 / 解密',
+              children: fileTab,
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }

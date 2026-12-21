@@ -26,12 +26,29 @@ test.describe('ECDH 密钥协商与加密', () => {
 
     await prepareSharedSecret(page);
 
+    const spacing = await page.evaluate(() => {
+      const rect = (testId: string) => document.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect();
+      return {
+        inputToCompute: rect('ecdh-compute').top - rect('ecdh-our-shared-secret').bottom,
+        computeToStatus: rect('ecdh-shared-secret-status').top - rect('ecdh-compute').bottom,
+      };
+    });
+    expect(spacing.inputToCompute).toBeGreaterThanOrEqual(12);
+    expect(spacing.computeToStatus).toBeGreaterThanOrEqual(12);
+
     await page.getByTestId('ecdh-text-plain').fill('E2E ECDH shared secret text 你好');
     await page.getByTestId('ecdh-text-encrypt').click();
     await expect(page.getByTestId('ecdh-text-cipher')).toHaveValue(/\S+/);
 
     await page.getByTestId('ecdh-text-decrypt').click();
     await expect(page.getByTestId('ecdh-text-output')).toHaveValue('E2E ECDH shared secret text 你好');
+
+    await selectAlgorithm(page, 'ecdh-content-algorithm-select', 'XChaCha20-Poly1305（安全）');
+    await page.getByTestId('ecdh-text-plain').fill('E2E ECDH XChaCha20 text');
+    await page.getByTestId('ecdh-text-encrypt').click();
+    await expect(page.getByTestId('ecdh-text-cipher')).toHaveValue(/\S+/);
+    await page.getByTestId('ecdh-text-decrypt').click();
+    await expect(page.getByTestId('ecdh-text-output')).toHaveValue('E2E ECDH XChaCha20 text');
   });
 
   test('P-384 协商共享密钥后可加密解密文件', async ({ page }, testInfo) => {
@@ -44,10 +61,10 @@ test.describe('ECDH 密钥协商与加密', () => {
     const content = Buffer.from('E2E ECDH shared secret file 你好\n' + 'z'.repeat(300), 'utf8');
     const sourcePath = testInfo.outputPath('ecdh-secret-source.bin');
     await fs.writeFile(sourcePath, content);
-    const fileInput = page.getByTestId('ecdh-file-input');
+    const fileInput = page.locator('#ecdh-file-input');
 
     await fileInput.setInputFiles(sourcePath);
-    await expect(page.getByText(/ecdh-secret-source\.bin/)).toBeVisible();
+    await expect(page.getByTestId('ecdh-selected-file-name')).toHaveValue(/ecdh-secret-source\.bin/);
 
     const encryptDownloadPromise = page.waitForEvent('download');
     await page.getByTestId('ecdh-file-encrypt').click();
@@ -56,7 +73,7 @@ test.describe('ECDH 密钥协商与加密', () => {
     await encryptedDownload.saveAs(encryptedPath);
 
     await fileInput.setInputFiles(encryptedPath);
-    await expect(page.getByText(/ecdh-secret-source\.bin\.enc/)).toBeVisible();
+    await expect(page.getByTestId('ecdh-selected-file-name')).toHaveValue(/ecdh-secret-source\.bin\.enc/);
 
     const decryptDownloadPromise = page.waitForEvent('download');
     await page.getByTestId('ecdh-file-decrypt').click();

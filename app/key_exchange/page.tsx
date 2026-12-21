@@ -315,7 +315,6 @@ export default function KeyExchangePage() {
 
           {secretsComputed && (
             <Alert
-              className="mt-4"
               data-testid="ecdh-shared-secret-status"
               type={secretsMatch ? 'success' : 'error'}
               showIcon
@@ -329,7 +328,7 @@ export default function KeyExchangePage() {
         </Form>
       </Card>
 
-      <Card title="2. 使用共享密钥加密 / 解密内容（AES-256-GCM）" className="app-card">
+      <Card title="2. 使用共享密钥加密 / 解密内容" className="app-card">
         {secretsMatch ? (
           <SharedSecretContent sharedSecret={ourSharedSecret} />
         ) : (
