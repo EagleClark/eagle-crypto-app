@@ -5,6 +5,7 @@ import {
   decryptText,
 } from '@/app/lib/crypto';
 import { decryptTextRuntime } from '@/app/lib/crypto/runtime';
+import { computeSharedSecret } from '@/app/lib/ecdh';
 import { verifyMessageAsync } from '@/app/lib/signature';
 import fixtures from '../../fixtures/cross-language.json';
 
@@ -45,6 +46,15 @@ describe('Rust 与 TypeScript 跨语言兼容', () => {
           item.signature,
         ),
       ).toBe(true);
+    }
+  });
+
+  it('TypeScript 可以复现 Rust 生成的 ECDH 共享密钥', () => {
+    for (const [algorithmId, item] of Object.entries(fixtures.ecdh.rustToTs)) {
+      const privateKey = new TextDecoder().decode(base64Decode(item.privateKeyBase64));
+      const publicKey = new TextDecoder().decode(base64Decode(item.publicKeyBase64));
+
+      expect(computeSharedSecret(algorithmId, privateKey, publicKey)).toBe(item.sharedSecret);
     }
   });
 });

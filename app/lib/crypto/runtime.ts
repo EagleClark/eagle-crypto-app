@@ -35,7 +35,7 @@ async function invokeCrypto<T>(command: string, args: Record<string, unknown>): 
     throw new CryptoError(
       typeof error === 'string'
         ? error
-        : (error instanceof Error ? error.message : 'Rust 加密命令执行失败'),
+        : (error instanceof Error ? error.message : '加密命令执行失败'),
     );
   }
 }
@@ -240,7 +240,7 @@ export async function encryptFileRuntime(
   onProgress?: (progress: FileProgressInfo) => void,
 ): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new CryptoError('浏览器模式不支持按路径加密文件');
+    throw new CryptoError('当前环境不支持按路径处理文件');
   }
 
   const normalizedKey = isAsymmetricEncryptionAlgorithm(algorithmId)
@@ -267,7 +267,7 @@ export async function decryptFileRuntime(
   onProgress?: (progress: FileProgressInfo) => void,
 ): Promise<void> {
   if (!isTauriRuntime()) {
-    throw new CryptoError('浏览器模式不支持按路径解密文件');
+    throw new CryptoError('当前环境不支持按路径处理文件');
   }
 
   const normalizedKey = isAsymmetricEncryptionAlgorithm(algorithmId)

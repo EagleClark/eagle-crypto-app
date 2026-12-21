@@ -158,8 +158,8 @@ export default function EncryptImage() {
       {contextHolder}
       <Space orientation='vertical' className='w-full'>
         <Alert
-          title="本功能采用LSB图片隐写术，仅供休闲娱乐使用。"
-          description="使用方法：先导入载体图片和要隐匿的图片（载体像素数至少约为隐藏图片的 11 倍，否则会出现信息丢失），两张图片加载完成后下方会显示“隐写并保存”按钮。隐写仅使用 RGB 通道，不会破坏透明通道。"
+          title="图片隐写"
+          description="先导入载体图片和要隐藏的图片，再点击“隐写并保存”。载体图片的像素数量至少应为隐藏图片的约 11 倍，否则可能无法完整隐藏；请保存为 PNG 等无损格式，避免压缩导致信息丢失。"
           type="info"
           showIcon
         />

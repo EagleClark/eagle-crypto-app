@@ -160,7 +160,7 @@ export default function TextCryptoPage() {
         type="info"
         showIcon
         title="文本加密 / 解密"
-        description="这里只处理文本内容，与「文件加密/解密」分开。「编码」页面（Base64、Hex 等）只是编码而非加密，不提供安全级别标记。"
+        description="请在加密前选择算法并填写对应密钥；密文只能使用相同算法与密钥解密。请妥善保存算法与密钥，丢失后无法恢复。"
       />
 
       <Card title="算法与密钥" className="app-card">

@@ -42,7 +42,12 @@ export default function SensitiveWords() {
   return (
     <div>
       <Space orientation='vertical' className='w-full'>
-        <Alert title="简单的敏感词绕过功能，只适用于部分平台，本功能仅供休闲娱乐使用" type="info" showIcon />
+        <Alert
+          title="敏感词绕过（仅限学习与娱乐）"
+          description="处理结果只在部分平台或部分场景有效，可能影响文本正常显示；请勿用于规避平台审核或任何违法违规用途。"
+          type="info"
+          showIcon
+        />
         <Form
         layout='vertical'
         form={form}

@@ -136,5 +136,41 @@
         "signature": "qLRLopf7mAJD0rSOdm2wfINCwQCpAmQ1rIBPpYgHZG4="
       }
     }
+  },
+  "ecdh": {
+    "rustToTs": {
+      "ecdh-p256": {
+        "privateKeyBase64": "b09uMkplczNKa1dBMlc0enM5RG1aOTZ2Wlg4VjRhcHAyVm80TUlsclFEZz0=",
+        "publicKeyBase64": "QkN2STBWdUZsQ3o5THpTdDZEcUlPWWt2OGJiVFlPT3l0VllmMHVrYU9RbXE4N3NLczJyNENtbWNxQUltTG9TMXlLL3N6RGExa0NucHdiKzJKdHhNYU13PQ==",
+        "sharedSecret": "1Wb6pSSPtzexwX2IzPjdtgAz4nu1xnOsGS6qZR3E9BI="
+      },
+      "ecdh-p384": {
+        "privateKeyBase64": "RVBVRmNzVGEwSHU5OGR3T3lWZ0pqUDg0YTAvZko2WmY0VWM3YlNqYVVNRk9ueEt2eHcza0NRWHVpOFNGSGU1UQ==",
+        "publicKeyBase64": "QkJ0SzFNTXNxRmNBUHVmWE9RMWxWdDJQcW5hcHdQaFNyZHJqdnUvS3lyVUJjQ2FjQm5YSWFHYW9zdTRQdWg4RFRmQmZBLzN1QktERHJZeCtJVEpaQ0JTbTNIODNnU3UvRWF2TVlaMG1iaElMMCs3NFF3bGNsNGRRU05DSmM2SHhyUT09",
+        "sharedSecret": "lIQFcIK1arKV/U0BjENLTlU82PIzukoWLc4yIHXL+Jv3UbqjoJ0xV+Yi6312Xo3W"
+      },
+      "ecdh-secp256k1": {
+        "privateKeyBase64": "V2Z1ZmJFeTFzeU1oZ21BY0RQL3FCbHNucUNZZHhHYnZtZUFQZHRYVDZGUT0=",
+        "publicKeyBase64": "Qk1rSE9TaVJMN2JRd2l2S3lUc213amRSZGlCUWU5T2ZxZjB2YTRLOHdUV25HN01IS1IrN0QxV0xncFRGNTNzYXg4bWY1KzVQeGpPU2hTa3VUR0U0K2JjPQ==",
+        "sharedSecret": "Nve5CwUREZcYv38NQxOFI2BajScfN1JK1foSJLXsOUY="
+      }
+    },
+    "tsToRust": {
+      "ecdh-p256": {
+        "privateKeyBase64": "RXFSUnlaNzYwQ09Ea3d1VUZIWmZJMlJ4L0krK0NPTWg2NDRnSWt5cTl2az0=",
+        "publicKeyBase64": "QkIwTTdUamdYU3VBOWJ1MnhSQnNDK1VOQUJkazgzZzEwZU1UNGtJVVQwM1EvcjdGaXFsV1lhTm5HcGVwQmgyaFhncGhWbml2eFlzNHppV29PbmI5QVBBPQ==",
+        "sharedSecret": "Y4yJuI8B/EfYh4sBUpxtT0It1SKksL86okwlRBburkE="
+      },
+      "ecdh-p384": {
+        "privateKeyBase64": "dFd5b3p2Uk1SUE03aCsyUUtmMm1UclhxbngyN3NPTzlVREtwTTRGMm1CVXpMbEcxWjhkUXRjRExJVmszM0ZsZg==",
+        "publicKeyBase64": "Qkg1RHFobnFIbjZ6WnV1Q0RrT2ZvUTdGNHB3WXlvcTVZT255d2h0VjQ0czl1STFKU0dqMHBpQmVkVXUxbmkveDhJZWNRbFpEYTZWYW9RRUlLeTF1V3V1Z05iRWpEdW51ZmRzMWYwaFpLclc5blJMKzgzSXRlaDlFdDVpUm42TVB5dz09",
+        "sharedSecret": "Px9Rur5B3N14LuxYm5LJ0uWJbQ84ueWmgFago3KvG7z5g9oLOT+mbw0/9nlAta9s"
+      },
+      "ecdh-secp256k1": {
+        "privateKeyBase64": "UDlFclhnMml2YlNZOU9MNlFEektMYWt4WFgzU3ZhS1J1T2puSjY0dDQzTT0=",
+        "publicKeyBase64": "Qk1JOHBZZmU0WXhBOUh1RnBLaGtYTnpBSlE0UkJuT2J2cTRzV0M5TTNOTWV4N0UxKyt5emJJbUtiVUpqdnRMbDJGRGFENGNYRVBrR1g0Q2FNWFhUTTZvPQ==",
+        "sharedSecret": "rYnv5iJfo5nBTJ+eQLZRSSknIt5XJ766KHN9HkmX8mI="
+      }
+    }
   }
 }

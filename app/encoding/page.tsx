@@ -447,7 +447,7 @@ export default function EncodingPage() {
         type="info"
         showIcon
         title="编码 / 解码"
-        description="编码只是把数据转换为另一种表示方式，不是加密，任何人都可以直接还原，因此这里不标注安全级别。本页面不再与文件加密/解密页面混用；摘要 / 哈希为不可逆摘要，也同样不标注安全级别。"
+        description="编码可以直接还原，摘要不可逆且不能还原原文；二者都不是加密，请勿用于保护敏感数据。解码前请确认输入内容与所选编码方式一致。"
       />
 
       <Card className="app-card">

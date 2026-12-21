@@ -13,6 +13,7 @@ import {
   PictureOutlined,
   SignatureOutlined,
   SunOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import { usePathname } from 'next/navigation';
 import { ROUTER_MAP } from '../lib/constant';
@@ -45,6 +46,17 @@ const NAV_SECTIONS: NavSection[] = [
         href: ROUTER_MAP['/text_crypto'].path,
         label: ROUTER_MAP['/text_crypto'].title,
         icon: <FileTextOutlined />,
+      },
+    ],
+  },
+  {
+    key: 'key-exchange',
+    title: '密钥协商',
+    items: [
+      {
+        href: ROUTER_MAP['/key_exchange'].path,
+        label: ROUTER_MAP['/key_exchange'].title,
+        icon: <SwapOutlined />,
       },
     ],
   },

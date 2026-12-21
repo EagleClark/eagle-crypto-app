@@ -365,7 +365,7 @@ export default function FileCrypto() {
         type="info"
         showIcon
         title="文件加密 / 解密"
-        description="点击或拖拽文件到下方区域，选择算法并输入口令 / 密钥即可加密或解密。桌面端由 Rust 直接处理文件内容；Base64、Hex 等编码功能已移至「编码」页面。"
+        description="选择算法并填写对应密钥后，点击或拖拽文件即可处理，加密结果默认保存为 .enc。请妥善保存口令、私钥与算法信息，丢失后无法恢复文件。"
       />
 
       <Modal
@@ -468,11 +468,7 @@ export default function FileCrypto() {
                   size="large"
                   value={
                     selectedFile
-                      ? `${selectedFile.name}${
-                        selectedFile.bytes
-                          ? `（${selectedFile.bytes.length} 字节）`
-                          : '（桌面端由 Rust 直接读写）'
-                      }`
+                      ? `${selectedFile.name}${selectedFile.bytes ? `（${selectedFile.bytes.length} 字节）` : ''}`
                       : ''
                   }
                   data-testid="selected-file-name"

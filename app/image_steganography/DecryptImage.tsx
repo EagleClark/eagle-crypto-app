@@ -179,8 +179,8 @@ export default function DecryptImage() {
       {contextHolder}
       <Space orientation='vertical' className='w-full'>
         <Alert
-          title="本功能用于解析本软件LSB隐写的图片，仅供休闲娱乐使用。"
-          description="使用方法：先导入要解析的图片（图片格式尽量使用png，否则可能会出现信息丢失，无法解析），成功解析图片后下方会显示“保存图片”按钮。兼容旧版本隐写的图片。"
+          title="图片反隐写"
+          description="先导入由本工具生成的隐写图片，再点击“解析图片”。请使用 PNG 等无损格式；经过压缩或重新保存的图片可能无法解析，解析成功后可在下方保存还原的图片。"
           type="info"
           showIcon
         />

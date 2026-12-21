@@ -1,7 +1,7 @@
 'use client'
 
 import React, { ChangeEvent, useState } from 'react';
-import { Button, Divider, Form, Input, message, Space } from 'antd';
+import { Alert, Button, Divider, Form, Input, message, Space } from 'antd';
 import { useCopy } from './useCopy';
 import { embedHiddenText, extractHiddenText } from '../lib/stego/textStego';
 
@@ -97,6 +97,12 @@ export default function TextSteganography() {
   return (
     <div>
       <Space orientation='vertical' className='w-full'>
+        <Alert
+          title="文本隐写"
+          description="隐写结果包含不可见字符，复制、粘贴或转存时请保持原样；部分编辑器会自动清理这些字符，导致无法还原。建议仅在纯文本场景中使用。"
+          type="info"
+          showIcon
+        />
         <Form
           layout='vertical'
           form={form1}

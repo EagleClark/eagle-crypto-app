@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.7.0"
+version = "0.8.0"
 description = "本地加解密、数字签名、编码与隐写学习工具"
 authors = ["Eagle Clark"]
 license = "MIT"
@@ -28,9 +28,9 @@ pbkdf2 = "0.13.0"
 des = "0.9.0"
 subtle = "2.6.1"
 ed25519-dalek = "3.0.0"
-p256 = { version = "0.14.0", features = ["ecdsa"] }
-p384 = { version = "0.14.0", features = ["ecdsa"] }
-k256 = { version = "0.14.0", features = ["ecdsa"] }
+p256 = { version = "0.14.0", features = ["ecdsa", "ecdh"] }
+p384 = { version = "0.14.0", features = ["ecdsa", "ecdh"] }
+k256 = { version = "0.14.0", features = ["ecdsa", "ecdh"] }
 rsa = "0.10.0"
 sm2 = "0.14.0"
 sm3 = "0.5.0"

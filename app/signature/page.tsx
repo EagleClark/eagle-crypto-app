@@ -163,7 +163,7 @@ export default function SignaturePage() {
           type="info"
           showIcon
           title="数字签名"
-          description="使用私钥对消息签名，使用公钥验证签名：签名可证明消息由对应私钥持有者签署且未被篡改。桌面端由 Rust 实现，浏览器预览使用兼容的 TypeScript 实现。"
+          description="签名使用私钥，验签使用公钥或证书；请妥善保管私钥。任何对消息或签名的修改都会导致验签失败。"
         />
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

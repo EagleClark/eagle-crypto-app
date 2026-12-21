@@ -2,6 +2,7 @@
 //! 桌面端通过 Tauri 命令直接调用这里的实现，避免把大文件完整转换成 JS 后再加密。
 
 pub mod signature;
+pub mod ecdh;
 
 use aes::{Aes128, Aes256};
 use aes_gcm::{Aes256Gcm, Nonce as GcmNonce};
@@ -1733,6 +1734,22 @@ mod tests {
       )
       .unwrap_or_else(|error| panic!("{algorithm_id}: {error}"));
       assert_eq!(plain, asymmetric_message, "{algorithm_id}");
+    }
+
+    if let Some(ecdh_items) = value.get("ecdh").and_then(|ecdh| ecdh["tsToRust"].as_object()) {
+      for (algorithm_id, item) in ecdh_items {
+        let private_key = String::from_utf8(
+          base64_decode(item["privateKeyBase64"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let public_key = String::from_utf8(
+          base64_decode(item["publicKeyBase64"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let shared = ecdh::compute_shared_secret(algorithm_id, &private_key, &public_key)
+          .unwrap_or_else(|error| panic!("{algorithm_id}: {error}"));
+        assert_eq!(shared, item["sharedSecret"].as_str().unwrap(), "{algorithm_id}");
+      }
     }
   }
 

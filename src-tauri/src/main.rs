@@ -5,6 +5,7 @@ mod crypto;
 mod menu;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use crypto::ecdh::{ecdh_compute_shared_secret, ecdh_generate_keypair};
 use crypto::signature::{signature_generate_keypair, signature_sign, signature_verify};
 use std::fs::{self, File};
 use std::io::Write;
@@ -28,6 +29,8 @@ fn main() {
       crypto_encrypt_file,
       crypto_decrypt_file,
       crypto_generate_keypair,
+      ecdh_generate_keypair,
+      ecdh_compute_shared_secret,
       signature_generate_keypair,
       signature_sign,
       signature_verify

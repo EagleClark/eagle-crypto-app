@@ -58,7 +58,7 @@ function getSubtle(): SubtleCrypto {
   const subtle = globalThis.crypto?.subtle;
 
   if (!subtle) {
-    throw new CryptoError('当前环境不支持 WebCrypto（RSA），请使用桌面端或现代浏览器');
+    throw new CryptoError('当前环境不支持 WebCrypto（RSA），无法执行 RSA 操作');
   }
 
   return subtle;
