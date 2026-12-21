@@ -8,6 +8,11 @@ import {
 } from './bytes';
 import { CryptoError } from './errors';
 import {
+  decryptEcdhPayload,
+  encryptEcdhPayload,
+  generateEcdhKeyPair,
+} from '../ecdh';
+import {
   derToPem,
   normalizeEncryptionKey,
 } from './keyFormats';
@@ -35,6 +40,42 @@ export const ASYMMETRIC_ALGORITHMS: readonly AlgorithmMeta[] = [
     description: '国密 SM2 公钥加密算法，配合 AES-256-GCM 进行混合加密。支持十六进制密钥、PKCS#8 私钥、SPKI 公钥与 X.509 证书（PEM）。',
     keyRequired: true,
     keyPlaceholder: 'SM2 公钥（十六进制）或 SM2 证书（PEM）',
+    textMode: true,
+    fileMode: true,
+  },
+  {
+    id: 'ecdh-p256',
+    name: 'ECDH P-256（混合加密）',
+    category: 'asymmetric',
+    secure: true,
+    securityNote: '推荐使用：ECDH P-256 密钥协商配合 AES-256-GCM 的混合加密；每次加密使用临时 ECDH 密钥对，数据由 AES-256-GCM 认证保护。请确认接收方公钥来源可信，并妥善保管私钥。',
+    description: '椭圆曲线 Diffie-Hellman 混合加密。使用接收方公钥或 X.509 证书加密，接收方使用私钥解密；支持 PKCS#8 / SEC1 私钥、未压缩公钥与证书。',
+    keyRequired: true,
+    keyPlaceholder: 'ECDH P-256 公钥或 X.509 证书（PEM）',
+    textMode: true,
+    fileMode: true,
+  },
+  {
+    id: 'ecdh-p384',
+    name: 'ECDH P-384（混合加密）',
+    category: 'asymmetric',
+    secure: true,
+    securityNote: '推荐使用：ECDH P-384 密钥协商配合 AES-256-GCM 的混合加密；每次加密使用临时 ECDH 密钥对，数据由 AES-256-GCM 认证保护。请确认接收方公钥来源可信，并妥善保管私钥。',
+    description: '椭圆曲线 Diffie-Hellman 混合加密（P-384）。使用接收方公钥或 X.509 证书加密，接收方使用私钥解密；支持 PKCS#8 / SEC1 私钥、未压缩公钥与证书。',
+    keyRequired: true,
+    keyPlaceholder: 'ECDH P-384 公钥或 X.509 证书（PEM）',
+    textMode: true,
+    fileMode: true,
+  },
+  {
+    id: 'ecdh-secp256k1',
+    name: 'ECDH secp256k1（混合加密）',
+    category: 'asymmetric',
+    secure: true,
+    securityNote: '推荐使用：ECDH secp256k1 密钥协商配合 AES-256-GCM 的混合加密；每次加密使用临时 ECDH 密钥对，数据由 AES-256-GCM 认证保护。请确认接收方公钥来源可信，并妥善保管私钥。',
+    description: '椭圆曲线 Diffie-Hellman 混合加密（secp256k1）。使用接收方公钥或 X.509 证书加密，接收方使用私钥解密；支持 PKCS#8 / SEC1 私钥、未压缩公钥与证书。',
+    keyRequired: true,
+    keyPlaceholder: 'ECDH secp256k1 公钥或 X.509 证书（PEM）',
     textMode: true,
     fileMode: true,
   },
@@ -235,6 +276,10 @@ export async function encryptAsymmetricPayload(
     return hybridEncrypt(plain, async (aesKey) => wrapSm2(key, aesKey));
   }
 
+  if (algorithmId.startsWith('ecdh-')) {
+    return encryptEcdhPayload(algorithmId, plain, key);
+  }
+
   throw new CryptoError(`未知的非对称算法：${algorithmId}`);
 }
 
@@ -251,6 +296,10 @@ export async function decryptAsymmetricPayload(
 
   if (algorithmId === 'sm2') {
     return hybridDecrypt(payload, async (wrappedKey) => unwrapSm2(key, wrappedKey));
+  }
+
+  if (algorithmId.startsWith('ecdh-')) {
+    return decryptEcdhPayload(algorithmId, payload, key);
   }
 
   throw new CryptoError(`未知的非对称算法：${algorithmId}`);
@@ -286,6 +335,10 @@ export async function generateAsymmetricKeyPair(
       publicKey: keyPair.publicKey.toLowerCase(),
       privateKey: keyPair.privateKey.toLowerCase(),
     };
+  }
+
+  if (algorithmId.startsWith('ecdh-')) {
+    return generateEcdhKeyPair(algorithmId);
   }
 
   throw new CryptoError(`算法 ${algorithmId} 不支持生成非对称密钥对`);

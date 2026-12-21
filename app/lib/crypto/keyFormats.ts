@@ -617,6 +617,18 @@ export function normalizeEncryptionKey(
     return role === 'public' ? normalizeSm2PublicKey(input) : normalizeSm2PrivateKey(input);
   }
 
+  if (algorithmId === 'ecdh-p256') {
+    return normalizeSignatureKey('ecdsa-p256', role, input);
+  }
+
+  if (algorithmId === 'ecdh-p384') {
+    return normalizeSignatureKey('ecdsa-p384', role, input);
+  }
+
+  if (algorithmId === 'ecdh-secp256k1') {
+    return normalizeSignatureKey('ecdsa-secp256k1', role, input);
+  }
+
   return input;
 }
 

@@ -119,4 +119,40 @@ test.describe('文件加解密', () => {
 
     expect(await fs.readFile(decryptedPath)).toEqual(content);
   });
+
+  test('ECDH P-384 混合加密文件往返', async ({ page }, testInfo) => {
+    await page.goto('/file_crypto');
+
+    await selectAlgorithm(page, 'file-algorithm-select', 'ECDH P-384（混合加密）（安全）');
+    await expect(page.getByTestId('security-tag')).toHaveText('安全');
+
+    await page.getByTestId('file-crypto-generate-keypair').click();
+    await expect(page.getByTestId('file-crypto-public-key')).toHaveValue(/^[A-Za-z0-9+/=]{100,}$/);
+    await expect(page.getByTestId('file-crypto-private-key')).toHaveValue(/^[A-Za-z0-9+/=]{60,}$/);
+
+    const content = Buffer.from('ECDH file e2e 你好\n' + 'y'.repeat(500), 'utf8');
+    const sourcePath = testInfo.outputPath('ecdh-source.bin');
+    await fs.writeFile(sourcePath, content);
+    const input = page.locator('#file-crypto-input');
+
+    await input.setInputFiles(sourcePath);
+    await expect(page.getByTestId('selected-file-name')).toHaveValue(/ecdh-source\.bin/);
+
+    const encryptDownloadPromise = page.waitForEvent('download');
+    await page.getByTestId('file-crypto-encrypt').click();
+    const encryptedDownload = await encryptDownloadPromise;
+    const encryptedPath = testInfo.outputPath('ecdh-source.bin.enc');
+    await encryptedDownload.saveAs(encryptedPath);
+
+    await input.setInputFiles(encryptedPath);
+    await expect(page.getByTestId('selected-file-name')).toHaveValue(/ecdh-source\.bin\.enc/);
+
+    const decryptDownloadPromise = page.waitForEvent('download');
+    await page.getByTestId('file-crypto-decrypt').click();
+    const decryptedDownload = await decryptDownloadPromise;
+    const decryptedPath = testInfo.outputPath('ecdh-decrypted.bin');
+    await decryptedDownload.saveAs(decryptedPath);
+
+    expect(await fs.readFile(decryptedPath)).toEqual(content);
+  });
 });

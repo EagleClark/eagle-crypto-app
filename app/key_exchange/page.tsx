@@ -183,6 +183,9 @@ export default function KeyExchangePage() {
               </div>
             </Form.Item>
           </Form>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
+            本页用于协商共享密钥；如需用 ECDH 加密或解密文本 / 文件，请在「文本加密/解密」或「文件加密/解密」页面选择 ECDH 混合加密算法。
+          </Typography.Paragraph>
         </Card>
 
         <Card title="计算共享密钥" className="app-card">

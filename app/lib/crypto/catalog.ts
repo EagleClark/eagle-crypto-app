@@ -86,5 +86,12 @@ export function getAsymmetricKeyPlaceholders(algorithmId: string): {
     };
   }
 
+  if (algorithmId.startsWith('ecdh-')) {
+    return {
+      publicKey: '粘贴接收方 ECDH 公钥（Base64 / PEM）或 X.509 证书（PEM）',
+      privateKey: '粘贴接收方 ECDH 私钥（Base64 / PKCS#8 / SEC1 PEM）',
+    };
+  }
+
   return { publicKey: '请输入公钥或证书', privateKey: '请输入私钥' };
 }
