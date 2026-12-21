@@ -8,7 +8,8 @@ export interface LsbDecryptResult {
   resImageData: PixelData | null;
   widthPixels: number;
   heightPixels: number;
-  format: 'v2' | 'legacy' | null;
+  format: 'v3' | 'v2' | 'legacy' | null;
+  payload?: LsbV3Payload;
 }
 
 const MAGIC = 0xec53;
@@ -18,6 +19,14 @@ const HEIGHT_BITS = 16;
 const HEADER_BITS = MAGIC_BITS + WIDTH_BITS + HEIGHT_BITS;
 const HEADER_BYTES = HEADER_BITS / 8;
 const LEGACY_HEADER_BITS = 32;
+const PAYLOAD_MAGIC = 0xec54;
+const PAYLOAD_HEADER_BITS = 56;
+const PAYLOAD_HEADER_BYTES = PAYLOAD_HEADER_BITS / 8;
+
+export interface LsbV3Payload {
+  encrypted: boolean;
+  data: Uint8Array;
+}
 
 /**
  * 新格式只在 R/G/B 三个通道的最低有效位中写入数据，保持 Alpha 通道不变：
@@ -139,6 +148,76 @@ export function encryptWithLSB(originImageData: PixelData, secretImageData: Pixe
   };
 }
 
+export function getLsbPayloadCapacityBytes(pixelCount: number): number {
+  if (!Number.isFinite(pixelCount) || pixelCount <= 0) {
+    return 0;
+  }
+
+  const availableBits = Math.floor(pixelCount) * 3 - PAYLOAD_HEADER_BITS;
+  return availableBits > 0 ? Math.floor(availableBits / 8) : 0;
+}
+
+export function embedPayloadWithLSB(
+  originImageData: PixelData,
+  payload: Uint8Array,
+  encrypted: boolean,
+): PixelData | null {
+  if (!validatePixelData(originImageData) || payload.length > 0xffffffff) {
+    return null;
+  }
+
+  const capacityBits = originImageData.width * originImageData.height * 3;
+  const requiredBits = PAYLOAD_HEADER_BITS + payload.length * 8;
+
+  if (requiredBits > capacityBits) {
+    return null;
+  }
+
+  const resultData = new Uint8ClampedArray(originImageData.data);
+
+  for (let pixel = 0; pixel < originImageData.width * originImageData.height; pixel++) {
+    const base = pixel * 4;
+    resultData[base] &= 0xfe;
+    resultData[base + 1] &= 0xfe;
+    resultData[base + 2] &= 0xfe;
+  }
+
+  const header = new Uint8Array([
+    (PAYLOAD_MAGIC >> 8) & 0xff,
+    PAYLOAD_MAGIC & 0xff,
+    encrypted ? 1 : 0,
+    (payload.length >>> 24) & 0xff,
+    (payload.length >>> 16) & 0xff,
+    (payload.length >>> 8) & 0xff,
+    payload.length & 0xff,
+  ]);
+
+  const bits = (function* () {
+    yield* bitsFromBytes(header);
+    yield* bitsFromBytes(payload);
+  })();
+
+  outer: for (let pixel = 0; pixel < originImageData.width * originImageData.height; pixel++) {
+    const base = pixel * 4;
+
+    for (let channel = 0; channel < 3; channel++) {
+      const next = bits.next();
+      if (next.done) {
+        break outer;
+      }
+
+      const index = base + channel;
+      resultData[index] = (resultData[index] & 0xfe) | next.value;
+    }
+  }
+
+  return {
+    width: originImageData.width,
+    height: originImageData.height,
+    data: resultData,
+  };
+}
+
 function tryDecryptV2(origin: PixelData): PixelData | null {
   const capacityBits = origin.width * origin.height * 3;
 
@@ -177,6 +256,49 @@ function tryDecryptV2(origin: PixelData): PixelData | null {
     width,
     height,
     data: new Uint8ClampedArray(secretBytes),
+  };
+}
+
+function tryDecryptV3(origin: PixelData): LsbV3Payload | null {
+  const capacityBits = origin.width * origin.height * 3;
+
+  if (capacityBits < PAYLOAD_HEADER_BITS) {
+    return null;
+  }
+
+  const reader = rgbLsbBits(origin);
+  const header = readBytes(reader, PAYLOAD_HEADER_BYTES);
+
+  if (!header) {
+    return null;
+  }
+
+  const magic = (header[0] << 8) | header[1];
+
+  if (magic !== PAYLOAD_MAGIC) {
+    return null;
+  }
+
+  const payloadLength = (
+    ((header[3] << 24) >>> 0)
+    | (header[4] << 16)
+    | (header[5] << 8)
+    | header[6]
+  ) >>> 0;
+
+  if (PAYLOAD_HEADER_BITS + payloadLength * 8 > capacityBits) {
+    return null;
+  }
+
+  const payload = readBytes(reader, payloadLength);
+
+  if (!payload) {
+    return null;
+  }
+
+  return {
+    encrypted: (header[2] & 1) !== 0,
+    data: payload,
   };
 }
 
@@ -224,6 +346,18 @@ function tryDecryptLegacy(origin: PixelData): PixelData | null {
 export function decryptWithLSB(originImageData: PixelData): LsbDecryptResult {
   if (!validatePixelData(originImageData)) {
     return { resImageData: null, widthPixels: 0, heightPixels: 0, format: null };
+  }
+
+  const v3 = tryDecryptV3(originImageData);
+
+  if (v3) {
+    return {
+      resImageData: null,
+      widthPixels: 0,
+      heightPixels: 0,
+      format: 'v3',
+      payload: v3,
+    };
   }
 
   const v2 = tryDecryptV2(originImageData);

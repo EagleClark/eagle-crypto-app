@@ -1,45 +1,117 @@
 'use client'
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useImage, FileType } from './useImage';
-import { Alert, Button, Image, message, Space, Upload, UploadFile, UploadProps } from 'antd';
-import { SaveOutlined, UnlockOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Form,
+  Image,
+  Input,
+  message,
+  Typography,
+  Upload,
+  UploadFile,
+  UploadProps,
+} from 'antd';
+import { CopyOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons';
 import styles from './Styles.module.scss';
-import { decryptWithLSB, type PixelData } from './lsbUtils';
+import { decryptWithLSB } from './lsbUtils';
+import { decodeImagePayload } from './payload';
+import { decryptImagePayload } from './payloadCrypto';
 import { canvasToPngBytes } from '../lib/platform/canvas';
 import { saveBytes } from '../lib/platform/fileIo';
+import { copyToClipboard } from '../lib/platform/clipboard';
+import { bytesToUtf8 } from '../lib/crypto/bytes';
+
+const { TextArea } = Input;
+
+interface DecodedResult {
+  format: 'v3' | 'v2' | 'legacy';
+  type: 'text' | 'image' | 'file';
+  name: string;
+  mime: string;
+  bytes: Uint8Array;
+  encrypted: boolean;
+  previewUrl?: string;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let index = 0;
+
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+
+  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
+}
+
+function safeFileName(name: string, fallback: string): string {
+  const baseName = name.split(/[\\/]/).pop()?.trim();
+  return baseName || fallback;
+}
+
+function createPreviewUrl(bytes: Uint8Array, mime: string): string | undefined {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return undefined;
+  }
+
+  return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime || 'application/octet-stream' }));
+}
 
 export default function DecryptImage() {
   const originCanvas = useRef<HTMLCanvasElement>(null);
   const [, loadOriginImage, , resetOriginImage] = useImage(originCanvas);
   const [originSrc, setOriginSrc] = useState('');
   const [originFileList, setOriginFileList] = useState<UploadFile[]>([]);
-  const [decryptFileList, setDecryptFileList] = useState<UploadFile[]>([]);
   const [originReady, setOriginReady] = useState(false);
+  const [password, setPassword] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState('');
   const [loading, setLoading] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [result, setResult] = useState<DecodedResult | null>(null);
   const [messageApi, contextHolder] = message.useMessage();
-  const decryptImageData = useRef<PixelData | null>(null);
-  const decryptWidthPixels = useRef(0);
-  const decryptHeightPixels = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (result?.previewUrl) {
+        URL.revokeObjectURL(result.previewUrl);
+      }
+    };
+  }, [result?.previewUrl]);
+
+  const textResult = useMemo(() => {
+    if (!result || result.type !== 'text') {
+      return '';
+    }
+
+    try {
+      return bytesToUtf8(result.bytes);
+    } catch {
+      return new TextDecoder().decode(result.bytes);
+    }
+  }, [result]);
 
   const handlePreview = (file: UploadFile) => {
     if (!file.url && !file.preview) {
-      // 导入的图片使用 preview 属性
       file.preview = originSrc;
     }
 
-    // 解析的图片使用 url 属性
     setPreviewImage(file.url || (file.preview as string));
     setPreviewOpen(true);
   };
 
   const handleOriginChange: UploadProps['onChange'] = async ({ fileList: newFileList }) => {
     setOriginFileList(newFileList);
-    setDecryptFileList([]);
-    decryptImageData.current = null;
+    setResult(null);
 
     if (newFileList.length === 0) {
       setOriginReady(false);
@@ -64,12 +136,6 @@ export default function DecryptImage() {
     }
   };
 
-  const handleDecrpytChange: UploadProps['onChange'] = async ({ fileList: newFileList }) => {
-    if (newFileList.length === 0) {
-      setDecryptFileList(newFileList);
-    }
-  };
-
   const handleDecrypt = async () => {
     if (!originCanvas.current || !originReady) {
       messageApi.error('请先导入要解析的图片');
@@ -89,45 +155,75 @@ export default function DecryptImage() {
       originCanvas.current.height,
     );
 
+    setResult(null);
     setLoading(true);
 
     try {
-      const { resImageData, widthPixels, heightPixels } = decryptWithLSB(originImageData);
+      const lsb = decryptWithLSB(originImageData);
 
-      if (!resImageData) {
-        messageApi.error('图片不含有隐写内容或解析失败！');
-        setDecryptFileList([]);
-        decryptImageData.current = null;
+      if (lsb.format === 'v3' && lsb.payload) {
+        let containerBytes = lsb.payload.data;
+
+        if (lsb.payload.encrypted) {
+          if (password.length === 0) {
+            messageApi.error('该图片隐藏内容已加密，请输入口令后再解析');
+            return;
+          }
+
+          containerBytes = await decryptImagePayload(lsb.payload.data, password);
+        }
+
+        const payload = decodeImagePayload(containerBytes);
+
+        if (!payload) {
+          messageApi.error('隐藏内容格式无效或已损坏');
+          return;
+        }
+
+        setResult({
+          format: 'v3',
+          type: payload.type,
+          name: payload.name,
+          mime: payload.mime,
+          bytes: payload.data,
+          encrypted: lsb.payload.encrypted,
+          previewUrl: payload.type === 'image' ? createPreviewUrl(payload.data, payload.mime) : undefined,
+        });
+        messageApi.success('解析成功！');
         return;
       }
 
-      decryptImageData.current = resImageData;
-      decryptWidthPixels.current = widthPixels;
-      decryptHeightPixels.current = heightPixels;
+      if ((lsb.format === 'v2' || lsb.format === 'legacy') && lsb.resImageData) {
+        const canvas = document.createElement('canvas');
+        canvas.width = lsb.widthPixels;
+        canvas.height = lsb.heightPixels;
+        const renderContext = canvas.getContext('2d');
 
-      const canvas = document.createElement('canvas');
-      canvas.width = widthPixels;
-      canvas.height = heightPixels;
-      const renderContext = canvas.getContext('2d');
+        if (!renderContext) {
+          throw new Error('当前环境不支持 Canvas 2D');
+        }
 
-      if (!renderContext) {
-        throw new Error('当前环境不支持 Canvas 2D');
+        renderContext.putImageData(
+          new ImageData(new Uint8ClampedArray(lsb.resImageData.data), lsb.widthPixels, lsb.heightPixels),
+          0,
+          0,
+        );
+
+        const pngBytes = await canvasToPngBytes(canvas);
+        setResult({
+          format: lsb.format,
+          type: 'image',
+          name: 'image.png',
+          mime: 'image/png',
+          bytes: pngBytes,
+          encrypted: false,
+          previewUrl: createPreviewUrl(pngBytes, 'image/png'),
+        });
+        messageApi.success('解析成功！');
+        return;
       }
 
-      renderContext.putImageData(
-        new ImageData(new Uint8ClampedArray(resImageData.data), widthPixels, heightPixels),
-        0,
-        0,
-      );
-
-      setDecryptFileList([{
-        uid: '-1',
-        name: 'image.png',
-        status: 'done',
-        url: canvas.toDataURL('image/png'),
-      }]);
-
-      messageApi.success('解析成功！');
+      messageApi.error('图片不含有隐写内容或解析失败！');
     } catch (error) {
       messageApi.error(error instanceof Error ? error.message : '解析失败');
     } finally {
@@ -136,33 +232,26 @@ export default function DecryptImage() {
   };
 
   const handleSave = async () => {
-    if (!decryptImageData.current) {
-      messageApi.error('图片不含有隐写内容或解析失败！');
+    if (!result) {
+      messageApi.error('没有可保存的解析结果');
       return;
     }
 
     setSaveLoading(true);
 
     try {
-      const canvas = document.createElement('canvas');
-      canvas.width = decryptWidthPixels.current;
-      canvas.height = decryptHeightPixels.current;
-      const context = canvas.getContext('2d');
-
-      if (!context) {
-        throw new Error('当前环境不支持 Canvas 2D');
-      }
-
-      context.putImageData(
-        new ImageData(new Uint8ClampedArray(decryptImageData.current.data), canvas.width, canvas.height),
-        0,
-        0,
+      const fallbackName = result.type === 'image'
+        ? 'decrypted-image.png'
+        : result.type === 'text'
+          ? 'decoded-text.txt'
+          : 'decoded-file.bin';
+      const savedPath = await saveBytes(
+        result.bytes,
+        safeFileName(result.name, fallbackName),
+        result.type === 'image'
+          ? [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }]
+          : undefined,
       );
-
-      const pngBytes = await canvasToPngBytes(canvas);
-      const savedPath = await saveBytes(pngBytes, 'decrypted-image.png', [
-        { name: 'PNG 图片', extensions: ['png'] },
-      ]);
 
       if (savedPath) {
         messageApi.success('保存成功！');
@@ -174,87 +263,165 @@ export default function DecryptImage() {
     }
   };
 
+  const handleCopyText = async () => {
+    if (result?.type !== 'text') {
+      return;
+    }
+
+    try {
+      await copyToClipboard(textResult);
+      messageApi.success('文本已复制');
+    } catch {
+      messageApi.error('复制失败，请手动选中复制');
+    }
+  };
+
+  const formatLabel = result?.format === 'v3'
+    ? '新版'
+    : result?.format === 'v2'
+      ? '旧版图片格式'
+      : '旧版 RGBA 格式';
+  const typeLabel = result?.type === 'text'
+    ? '文本'
+    : result?.type === 'image'
+      ? '图片'
+      : '文件';
+
   return (
     <div className={styles['upload-image']}>
       {contextHolder}
-      <Space orientation='vertical' className='w-full'>
+      <div className="app-stack">
         <Alert
           title="图片反隐写"
-          description="先导入由本工具生成的隐写图片，再点击“解析图片”。请使用 PNG 等无损格式；经过压缩或重新保存的图片可能无法解析，解析成功后可在下方保存还原的图片。"
+          description="导入由本工具生成的隐写图片后点击“解析图片”。隐藏内容可能是图片、文本或任意文件；如果内容已加密，需要输入对应口令。经过压缩或重新保存的图片可能无法解析。"
           type="info"
           showIcon
         />
-        <div className='w-full mt-2 flex gap-x-2'>
-          <Upload
-            id="stego-image-input"
-            listType="picture"
-            fileList={originFileList}
-            onPreview={handlePreview}
-            className="w-1/2"
-            accept="image/*"
-            maxCount={1}
-            beforeUpload={() => false}
-            onChange={handleOriginChange}
-          >
-            <Button
-              type="primary"
-              size="large"
-              block
-              icon={<UploadOutlined />}
-              disabled={originFileList.length > 0}
+        <Form layout="vertical">
+          <Form.Item label="要解析的图片">
+            <Upload
+              id="stego-image-input"
+              listType="picture"
+              fileList={originFileList}
+              onPreview={handlePreview}
+              accept="image/*"
+              maxCount={1}
+              beforeUpload={() => false}
+              onChange={handleOriginChange}
             >
-              {'导入要解析的图片'}
-            </Button>
-          </Upload>
-          <Upload
-            listType="picture"
-            fileList={decryptFileList}
-            onPreview={handlePreview}
-            className="w-1/2"
-            maxCount={1}
-            openFileDialogOnClick={false}
-            onChange={handleDecrpytChange}
-          >
+              <Button
+                type="primary"
+                size="large"
+                block
+                icon={<UploadOutlined />}
+                disabled={originFileList.length > 0}
+              >
+                导入要解析的图片
+              </Button>
+            </Upload>
+          </Form.Item>
+
+          <Form.Item label="加密口令（可选）">
+            <Input.Password
+              size="large"
+              value={password}
+              placeholder="隐藏内容已加密时需要填写"
+              autoComplete="off"
+              data-testid="decrypt-password"
+              onChange={(event) => setPassword(event.currentTarget.value)}
+            />
+          </Form.Item>
+
+          <Form.Item className="app-form-actions">
             <Button
               type="primary"
               size="large"
               block
+              icon={<SaveOutlined />}
               loading={loading}
-              icon={<UnlockOutlined />}
-              disabled={originFileList.length === 0 || !originReady}
+              disabled={!originReady || loading}
               data-testid="decrypt-stego-button"
-              onClick={handleDecrypt}
+              onClick={() => void handleDecrypt()}
             >
-              {'解析图片'}
+              解析图片
             </Button>
-          </Upload>
-        </div>
-        {decryptFileList.length > 0 && (
-          <Button
-            type="primary"
-            size="large"
-            block
-            loading={saveLoading}
-            icon={<SaveOutlined />}
-            data-testid="save-decrypted-button"
-            onClick={handleSave}
-          >
-            {'保存图片'}
-          </Button>
-        )}
-        {previewImage && (
-          <Image
-            alt=''
-            wrapperStyle={{ display: 'none' }}
-            preview={{
-              visible: previewOpen,
-              onVisibleChange: (visible) => setPreviewOpen(visible),
-              afterOpenChange: (visible) => !visible && setPreviewImage(''),
-            }}
-            src={previewImage}
-          />
-        )}
-      </Space>
+          </Form.Item>
+
+          {result && (
+            <Form.Item label="解析结果">
+              <div className="app-stack">
+                <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+                  格式：{formatLabel} · 类型：{typeLabel} · {result.encrypted ? '已加密' : '未加密'} · 文件名：{result.name} · 大小：{formatBytes(result.bytes.length)}
+                </Typography.Paragraph>
+
+                {result.type === 'image' && result.previewUrl && (
+                  <Image
+                    src={result.previewUrl}
+                    alt="解析出的图片"
+                    style={{ maxHeight: 280, objectFit: 'contain' }}
+                    data-testid="decrypted-image-preview"
+                  />
+                )}
+
+                {result.type === 'text' && (
+                  <TextArea
+                    readOnly
+                    rows={6}
+                    value={textResult}
+                    data-testid="decrypted-text-output"
+                  />
+                )}
+
+                {result.type === 'file' && (
+                  <Alert
+                    type="success"
+                    showIcon
+                    data-testid="decrypted-file-result"
+                    title={result.name}
+                    description={`文件大小：${formatBytes(result.bytes.length)}`}
+                  />
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  {result.type === 'text' && (
+                    <Button
+                      size="large"
+                      icon={<CopyOutlined />}
+                      data-testid="copy-decrypted-text"
+                      onClick={() => void handleCopyText()}
+                    >
+                      复制文本
+                    </Button>
+                  )}
+                  <Button
+                    type="primary"
+                    size="large"
+                    icon={<SaveOutlined />}
+                    loading={saveLoading}
+                    data-testid="save-decrypted-button"
+                    onClick={() => void handleSave()}
+                  >
+                    {result.type === 'image' ? '保存图片' : result.type === 'text' ? '保存文本' : '保存文件'}
+                  </Button>
+                </div>
+              </div>
+            </Form.Item>
+          )}
+        </Form>
+      </div>
+
+      {previewImage && (
+        <Image
+          alt=""
+          wrapperStyle={{ display: 'none' }}
+          preview={{
+            visible: previewOpen,
+            onVisibleChange: (visible) => setPreviewOpen(visible),
+            afterOpenChange: (visible) => !visible && setPreviewImage(''),
+          }}
+          src={previewImage}
+        />
+      )}
       <canvas ref={originCanvas} style={{ display: 'none' }} />
     </div>
   );

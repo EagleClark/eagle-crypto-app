@@ -54,6 +54,7 @@ export default function SensitiveWords() {
         >
           <Form.Item label="请输入明文文本">
             <TextArea
+              allowClear
               placeholder="请输入..."
               rows={4}
               value={yourText}
@@ -63,6 +64,7 @@ export default function SensitiveWords() {
           </Form.Item>
           <Form.Item label="处理结果">
             <TextArea
+              allowClear
               placeholder="处理结果将在此处显示..."
               rows={4}
               value={resultText}

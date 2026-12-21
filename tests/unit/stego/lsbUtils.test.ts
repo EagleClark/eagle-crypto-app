@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   decryptWithLSB,
+  embedPayloadWithLSB,
   encryptWithLSB,
+  getLsbPayloadCapacityBytes,
   type PixelData,
 } from '@/app/image_steganography/lsbUtils';
 
@@ -131,5 +133,42 @@ describe('旧版 LSB 图片兼容', () => {
     expect(result.resImageData?.width).toBe(secret.width);
     expect(result.resImageData?.height).toBe(secret.height);
     expect(result.resImageData?.data).toEqual(secret.data);
+  });
+});
+
+describe('LSB v3 任意载荷', () => {
+  it('可以写入并解析任意字节，保持 Alpha 与容量计算一致', () => {
+    const payload = new TextEncoder().encode('任意文件载荷 v3 payload');
+    const stego = embedPayloadWithLSB(carrier, payload, false);
+
+    expect(stego).not.toBeNull();
+    for (let index = 3; index < carrier.data.length; index += 4) {
+      expect(stego!.data[index]).toBe(carrier.data[index]);
+    }
+
+    const result = decryptWithLSB(stego!);
+    expect(result.format).toBe('v3');
+    expect(result.resImageData).toBeNull();
+    expect(result.payload?.encrypted).toBe(false);
+    expect(Array.from(result.payload?.data ?? [])).toEqual(Array.from(payload));
+    expect(getLsbPayloadCapacityBytes(carrier.width * carrier.height)).toBe(
+      Math.floor((carrier.width * carrier.height * 3 - 56) / 8),
+    );
+  });
+
+  it('加密标记会随载荷一起保存', () => {
+    const payload = new TextEncoder().encode('encrypted flag check');
+    const stego = embedPayloadWithLSB(carrier, payload, true);
+    const result = decryptWithLSB(stego!);
+
+    expect(result.format).toBe('v3');
+    expect(result.payload?.encrypted).toBe(true);
+    expect(Array.from(result.payload?.data ?? [])).toEqual(Array.from(payload));
+  });
+
+  it('v3 容量不足时返回 null', () => {
+    const capacity = getLsbPayloadCapacityBytes(carrier.width * carrier.height);
+    expect(embedPayloadWithLSB(carrier, new Uint8Array(capacity), false)).not.toBeNull();
+    expect(embedPayloadWithLSB(carrier, new Uint8Array(capacity + 1), false)).toBeNull();
   });
 });

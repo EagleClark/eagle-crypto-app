@@ -273,6 +273,10 @@ body {
   margin-top: 16px;
 }
 
+.app-card .ant-form > .grid + .ant-form-item {
+  margin-top: 16px;
+}
+
 .app-card .ant-form > .ant-form-item.app-form-actions {
   margin-top: 24px;
 }

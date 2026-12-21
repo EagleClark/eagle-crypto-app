@@ -109,6 +109,7 @@ export default function TextSteganography() {
         >
           <Form.Item label="请输入明文文本">
             <TextArea
+              allowClear
               placeholder="请输入..."
               rows={2}
               value={yourText}
@@ -118,6 +119,7 @@ export default function TextSteganography() {
           </Form.Item>
           <Form.Item label="请输入要隐写的文本">
             <TextArea
+              allowClear
               placeholder="请输入..."
               rows={2}
               value={secretText}
@@ -127,6 +129,7 @@ export default function TextSteganography() {
           </Form.Item>
           <Form.Item label="生成的隐写文本">
               <TextArea
+                allowClear
                 placeholder="隐写结果在此显示..."
                 rows={2}
                 value={resultText}
@@ -154,6 +157,7 @@ export default function TextSteganography() {
         >
           <Form.Item label="请输入要反隐写的文本">
             <TextArea
+              allowClear
               placeholder="请输入..."
               rows={2}
               value={steganographyText}
@@ -163,6 +167,7 @@ export default function TextSteganography() {
           </Form.Item>
           <Form.Item label="隐写的文本">
               <TextArea
+                allowClear
                 placeholder="反隐写结果在此显示..."
                 rows={2}
                 value={hiddenText}
