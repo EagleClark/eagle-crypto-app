@@ -38,9 +38,6 @@ fn spec(algorithm_id: &str) -> Option<AlgorithmSpec> {
     "sm4-cbc-hmac" => ("SM4-CBC + HMAC-SHA256（国密）", true, true, true, false),
     "rsa-oaep-sha256" => ("RSA-OAEP（SHA-256）", true, true, true, false),
     "sm2" => ("SM2（国密）", true, true, true, false),
-    "ecdh-p256" => ("ECDH P-256（混合加密）", true, true, true, false),
-    "ecdh-p384" => ("ECDH P-384（混合加密）", true, true, true, false),
-    "ecdh-secp256k1" => ("ECDH secp256k1（混合加密）", true, true, true, false),
     "aes-256-cbc" => ("AES-256-CBC（无认证）", true, true, true, false),
     "aes-128-ecb" => ("AES-128-ECB", true, true, true, false),
     "des-cbc" => ("DES-CBC", true, true, true, false),
@@ -65,9 +62,6 @@ fn spec(algorithm_id: &str) -> Option<AlgorithmSpec> {
       "sm4-cbc-hmac" => "sm4-cbc-hmac",
       "rsa-oaep-sha256" => "rsa-oaep-sha256",
       "sm2" => "sm2",
-      "ecdh-p256" => "ecdh-p256",
-      "ecdh-p384" => "ecdh-p384",
-      "ecdh-secp256k1" => "ecdh-secp256k1",
       "aes-256-cbc" => "aes-256-cbc",
       "aes-128-ecb" => "aes-128-ecb",
       "des-cbc" => "des-cbc",
@@ -921,13 +915,6 @@ pub fn generate_keypair(algorithm_id: &str) -> Result<CryptoKeyPair, String> {
         });
       }
     },
-    "ecdh-p256" | "ecdh-p384" | "ecdh-secp256k1" => {
-      let keypair = ecdh::generate_keypair(algorithm_id)?;
-      Ok(CryptoKeyPair {
-        public_key: keypair.public_key,
-        private_key: keypair.private_key,
-      })
-    }
     _ => Err(format!("算法 {algorithm_id} 不支持生成密钥对")),
   }
 }
@@ -1089,7 +1076,6 @@ fn encrypt_payload(algorithm_id: &str, plain: &[u8], key: &str) -> Result<Vec<u8
     "sm4-cbc-hmac" => sm4_cbc_hmac_encrypt_payload(plain, key),
     "rsa-oaep-sha256" => rsa_oaep_encrypt_payload(plain, key),
     "sm2" => sm2_encrypt_payload(plain, key),
-    "ecdh-p256" | "ecdh-p384" | "ecdh-secp256k1" => ecdh::encrypt_payload(algorithm_id, plain, key),
     "aes-256-cbc" => aes_cbc_encrypt_payload(plain, key),
     "aes-128-ecb" => aes_ecb_encrypt_payload(plain, key),
     "des-cbc" => des_cbc_encrypt_payload(plain, key, false),
@@ -1111,7 +1097,6 @@ fn decrypt_payload(algorithm_id: &str, ciphertext: &[u8], key: &str) -> Result<V
     "sm4-cbc-hmac" => sm4_cbc_hmac_decrypt_payload(ciphertext, key),
     "rsa-oaep-sha256" => rsa_oaep_decrypt_payload(ciphertext, key),
     "sm2" => sm2_decrypt_payload(ciphertext, key),
-    "ecdh-p256" | "ecdh-p384" | "ecdh-secp256k1" => ecdh::decrypt_payload(algorithm_id, ciphertext, key),
     "aes-256-cbc" => aes_cbc_decrypt_payload(ciphertext, key),
     "aes-128-ecb" => aes_ecb_decrypt_payload(ciphertext, key),
     "des-cbc" => des_cbc_decrypt_payload(ciphertext, key, false),
@@ -1574,34 +1559,6 @@ mod tests {
       let last = tampered.len() - 1;
       tampered[last] ^= 1;
       assert!(decrypt_text(algorithm_id, &base64_encode(&tampered), &keypair.private_key).is_err());
-    }
-  }
-
-  #[test]
-  fn ecdh_hybrid_algorithms_roundtrip_text_and_bytes() {
-    let data: Vec<u8> = (0..257).map(|index| ((index * 53) & 0xff) as u8).collect();
-
-    for algorithm_id in ["ecdh-p256", "ecdh-p384", "ecdh-secp256k1"] {
-      let keypair = generate_keypair(algorithm_id).unwrap();
-      let cipher = encrypt_text(algorithm_id, SAMPLE_TEXT, &keypair.public_key).unwrap();
-      assert_eq!(
-        decrypt_text(algorithm_id, &cipher, &keypair.private_key).unwrap(),
-        SAMPLE_TEXT
-      );
-
-      let cipher_bytes = encrypt_bytes(algorithm_id, &data, &keypair.public_key).unwrap();
-      assert_eq!(
-        decrypt_bytes(algorithm_id, &cipher_bytes, &keypair.private_key).unwrap(),
-        data
-      );
-
-      let wrong = generate_keypair(algorithm_id).unwrap();
-      assert!(decrypt_text(algorithm_id, &cipher, &wrong.private_key).is_err());
-
-      let mut tampered = cipher_bytes;
-      let last = tampered.len() - 1;
-      tampered[last] ^= 1;
-      assert!(decrypt_bytes(algorithm_id, &tampered, &keypair.private_key).is_err());
     }
   }
 

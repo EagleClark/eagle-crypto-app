@@ -75,21 +75,4 @@ test.describe('文本加解密', () => {
     await expect(page.getByTestId('text-crypto-output')).toHaveValue('E2E SM2 国密加密 🔐');
   });
 
-  test('ECDH P-256 混合加密：生成密钥、加密并解密', async ({ page }) => {
-    await page.goto('/text_crypto');
-
-    await selectAlgorithm(page, 'text-algorithm-select', 'ECDH P-256（混合加密）（安全）');
-    await expect(page.getByTestId('security-tag')).toHaveText('安全');
-
-    await page.getByTestId('text-crypto-generate-keypair').click();
-    await expect(page.getByTestId('text-crypto-public-key')).toHaveValue(/^[A-Za-z0-9+/=]{80,}$/);
-    await expect(page.getByTestId('text-crypto-private-key')).toHaveValue(/^[A-Za-z0-9+/=]{40,}$/);
-
-    await page.getByTestId('text-crypto-plain').fill('E2E ECDH hybrid 你好');
-    await page.getByTestId('text-crypto-encrypt').click();
-    await expect(page.getByTestId('text-crypto-cipher')).toHaveValue(/\S+/);
-
-    await page.getByTestId('text-crypto-decrypt').click();
-    await expect(page.getByTestId('text-crypto-output')).toHaveValue('E2E ECDH hybrid 你好');
-  });
 });

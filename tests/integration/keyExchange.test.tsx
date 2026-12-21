@@ -3,44 +3,49 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import KeyExchangePage from '@/app/key_exchange/page';
 
-async function generateAndReadKeyPair(user: ReturnType<typeof userEvent.setup>) {
-  const privateField = screen.getByTestId('ecdh-private-key') as HTMLTextAreaElement;
-  const publicField = screen.getByTestId('ecdh-public-key') as HTMLTextAreaElement;
-  const previousPrivate = privateField.value;
-  await user.click(screen.getByTestId('ecdh-generate-keypair'));
-  await waitFor(() => expect(privateField.value).not.toBe(previousPrivate));
-  await waitFor(() => expect(privateField.value.length).toBeGreaterThan(20));
-  return { privateKey: privateField.value, publicKey: publicField.value };
-}
-
-describe('ECDH 密钥协商页面', () => {
-  it('双方分别使用自己的私钥和对方公钥可以得到相同共享密钥', async () => {
+describe('ECDH 密钥协商与加密页面', () => {
+  it('完整流程：两对密钥、共享密钥一致、使用共享密钥加解密文本', async () => {
     const user = userEvent.setup();
     render(<KeyExchangePage />);
 
-    expect(screen.getByTestId('security-tag')).toHaveTextContent('安全');
-    expect(screen.getByTestId('ecdh-shared-secret')).toHaveValue('');
+    expect(screen.getByText('你操作')).toBeInTheDocument();
+    expect(screen.getByText('对方操作')).toBeInTheDocument();
+    expect(screen.queryByTestId('ecdh-shared-secret-status')).not.toBeInTheDocument();
 
-    const alice = await generateAndReadKeyPair(user);
-    const bob = await generateAndReadKeyPair(user);
+    await user.click(screen.getByTestId('ecdh-generate-our-keypair'));
+    await waitFor(() => {
+      expect((screen.getByTestId('ecdh-our-private-key') as HTMLTextAreaElement).value.length).toBeGreaterThan(20);
+      expect((screen.getByTestId('ecdh-our-public-key') as HTMLTextAreaElement).value.length).toBeGreaterThan(40);
+    });
 
-    await user.clear(screen.getByTestId('ecdh-private-key'));
-    await user.type(screen.getByTestId('ecdh-private-key'), alice.privateKey);
-    await user.clear(screen.getByTestId('ecdh-public-key'));
-    await user.type(screen.getByTestId('ecdh-public-key'), bob.publicKey);
+    await user.click(screen.getByTestId('ecdh-generate-peer-keypair'));
+    await waitFor(() => {
+      expect((screen.getByTestId('ecdh-peer-private-key') as HTMLTextAreaElement).value.length).toBeGreaterThan(20);
+      expect((screen.getByTestId('ecdh-peer-public-key') as HTMLTextAreaElement).value.length).toBeGreaterThan(40);
+    });
+
     await user.click(screen.getByTestId('ecdh-compute'));
-    await waitFor(() =>
-      expect((screen.getByTestId('ecdh-shared-secret') as HTMLTextAreaElement).value.length).toBeGreaterThan(20),
+    await waitFor(() => {
+      expect((screen.getByTestId('ecdh-our-shared-secret') as HTMLTextAreaElement).value.length).toBeGreaterThan(20);
+      expect((screen.getByTestId('ecdh-peer-shared-secret') as HTMLTextAreaElement).value.length).toBeGreaterThan(20);
+    });
+    const ourSecret = (screen.getByTestId('ecdh-our-shared-secret') as HTMLTextAreaElement).value;
+    expect((screen.getByTestId('ecdh-peer-shared-secret') as HTMLTextAreaElement).value).toBe(ourSecret);
+    expect(await screen.findByTestId('ecdh-shared-secret-status')).toHaveTextContent('双方共享密钥一致');
+
+    await user.type(screen.getByTestId('ecdh-text-plain'), 'ECDH 共享密钥文本加密测试');
+    await user.click(screen.getByTestId('ecdh-text-encrypt'));
+    await waitFor(
+      () => {
+        expect((screen.getByTestId('ecdh-text-cipher') as HTMLTextAreaElement).value.length).toBeGreaterThan(40);
+      },
+      { timeout: 15_000 },
     );
-    const aliceSecret = (screen.getByTestId('ecdh-shared-secret') as HTMLTextAreaElement).value;
 
-    await user.clear(screen.getByTestId('ecdh-private-key'));
-    await user.type(screen.getByTestId('ecdh-private-key'), bob.privateKey);
-    await user.clear(screen.getByTestId('ecdh-public-key'));
-    await user.type(screen.getByTestId('ecdh-public-key'), alice.publicKey);
-    await user.click(screen.getByTestId('ecdh-compute'));
-    await waitFor(() =>
-      expect(screen.getByTestId('ecdh-shared-secret')).toHaveValue(aliceSecret),
+    await user.click(screen.getByTestId('ecdh-text-decrypt'));
+    await waitFor(
+      () => expect(screen.getByTestId('ecdh-text-output')).toHaveValue('ECDH 共享密钥文本加密测试'),
+      { timeout: 15_000 },
     );
   });
 });

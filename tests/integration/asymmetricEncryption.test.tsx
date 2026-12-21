@@ -84,37 +84,4 @@ describe('非对称文本加密页面', () => {
     );
   });
 
-  it('ECDH P-256 混合加密：生成密钥、加密并解密', async () => {
-    const user = userEvent.setup();
-    render(<TextCryptoPage />);
-
-    await chooseAlgorithm(user, 'text-algorithm-select', 'ECDH P-256（混合加密）（安全）');
-    expect(screen.getByTestId('security-tag')).toHaveTextContent('安全');
-
-    await user.click(screen.getByTestId('text-crypto-generate-keypair'));
-    await waitFor(() => {
-      expect((screen.getByTestId('text-crypto-public-key') as HTMLTextAreaElement).value).toMatch(
-        /^[A-Za-z0-9+/=]{80,}$/,
-      );
-      expect((screen.getByTestId('text-crypto-private-key') as HTMLTextAreaElement).value).toMatch(
-        /^[A-Za-z0-9+/=]{40,}$/,
-      );
-    });
-
-    await user.type(screen.getByTestId('text-crypto-plain'), 'ECDH hybrid integration test');
-    await user.click(screen.getByTestId('text-crypto-encrypt'));
-    await waitFor(
-      () => {
-        const value = (screen.getByTestId('text-crypto-cipher') as HTMLTextAreaElement).value;
-        expect(value.length).toBeGreaterThan(80);
-      },
-      { timeout: 15_000 },
-    );
-
-    await user.click(screen.getByTestId('text-crypto-decrypt'));
-    await waitFor(
-      () => expect(screen.getByTestId('text-crypto-output')).toHaveValue('ECDH hybrid integration test'),
-      { timeout: 15_000 },
-    );
-  });
 });

@@ -1,61 +1,69 @@
+import { promises as fs } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { selectAlgorithm } from './helpers';
 
-test.describe('ECDH 密钥协商', () => {
-  test('生成两组密钥，双方计算得到一致共享密钥', async ({ page }) => {
+async function prepareSharedSecret(page: import('@playwright/test').Page) {
+  await page.getByTestId('ecdh-generate-our-keypair').click();
+  await expect(page.getByTestId('ecdh-our-private-key')).toHaveValue(/^[A-Za-z0-9+/=]{20,}$/);
+  await expect(page.getByTestId('ecdh-our-public-key')).toHaveValue(/^[A-Za-z0-9+/=]{40,}$/);
+
+  await page.getByTestId('ecdh-generate-peer-keypair').click();
+  await expect(page.getByTestId('ecdh-peer-private-key')).toHaveValue(/^[A-Za-z0-9+/=]{20,}$/);
+  await expect(page.getByTestId('ecdh-peer-public-key')).toHaveValue(/^[A-Za-z0-9+/=]{40,}$/);
+
+  await page.getByTestId('ecdh-compute').click();
+  await expect(page.getByTestId('ecdh-shared-secret-status')).toContainText('双方共享密钥一致');
+  await expect(page.getByTestId('ecdh-our-shared-secret')).not.toHaveValue('');
+  const ourSecret = await page.getByTestId('ecdh-our-shared-secret').inputValue();
+  await expect(page.getByTestId('ecdh-peer-shared-secret')).toHaveValue(ourSecret);
+}
+
+test.describe('ECDH 密钥协商与加密', () => {
+  test('双方两对密钥得到一致共享密钥，并可加密解密文本', async ({ page }) => {
     await page.goto('/key_exchange');
-    await expect(page.getByTestId('security-tag')).toHaveText('安全');
+    await expect(page.getByText('你操作')).toBeVisible();
+    await expect(page.getByText('对方操作')).toBeVisible();
 
-    const privateInput = page.getByTestId('ecdh-private-key');
-    const publicInput = page.getByTestId('ecdh-public-key');
+    await prepareSharedSecret(page);
 
-    const readFreshKeyPair = async (previous: string) => {
-      await page.getByTestId('ecdh-generate-keypair').click();
-      await expect(privateInput).not.toHaveValue(previous);
-      await expect(privateInput).toHaveValue(/^[A-Za-z0-9+/=]{20,}$/);
-      return {
-        privateKey: await privateInput.inputValue(),
-        publicKey: await publicInput.inputValue(),
-      };
-    };
+    await page.getByTestId('ecdh-text-plain').fill('E2E ECDH shared secret text 你好');
+    await page.getByTestId('ecdh-text-encrypt').click();
+    await expect(page.getByTestId('ecdh-text-cipher')).toHaveValue(/\S+/);
 
-    const alice = await readFreshKeyPair('');
-    const bob = await readFreshKeyPair(alice.privateKey);
-
-    await privateInput.fill(alice.privateKey);
-    await publicInput.fill(bob.publicKey);
-    await page.getByTestId('ecdh-compute').click();
-    await expect(page.getByTestId('ecdh-shared-secret')).not.toHaveValue('');
-    const secret = await page.getByTestId('ecdh-shared-secret').inputValue();
-
-    await privateInput.fill(bob.privateKey);
-    await publicInput.fill(alice.publicKey);
-    await page.getByTestId('ecdh-compute').click();
-    await expect(page.getByTestId('ecdh-shared-secret')).toHaveValue(secret);
+    await page.getByTestId('ecdh-text-decrypt').click();
+    await expect(page.getByTestId('ecdh-text-output')).toHaveValue('E2E ECDH shared secret text 你好');
   });
 
-  test('切换 P-384 算法后可生成并计算共享密钥', async ({ page }) => {
+  test('P-384 协商共享密钥后可加密解密文件', async ({ page }, testInfo) => {
     await page.goto('/key_exchange');
     await selectAlgorithm(page, 'ecdh-algorithm-select', 'ECDH P-384（安全）');
+    await prepareSharedSecret(page);
 
-    await page.getByTestId('ecdh-generate-keypair').click();
-    await expect(page.getByTestId('ecdh-private-key')).toHaveValue(/^[A-Za-z0-9+/=]{40,}$/);
-    const ownPrivate = await page.getByTestId('ecdh-private-key').inputValue();
-    const ownPublic = await page.getByTestId('ecdh-public-key').inputValue();
+    await page.getByRole('tab', { name: '文件加密 / 解密' }).click();
 
-    await page.getByTestId('ecdh-generate-keypair').click();
-    await expect(page.getByTestId('ecdh-private-key')).not.toHaveValue(ownPrivate);
-    const peerPublic = await page.getByTestId('ecdh-public-key').inputValue();
+    const content = Buffer.from('E2E ECDH shared secret file 你好\n' + 'z'.repeat(300), 'utf8');
+    const sourcePath = testInfo.outputPath('ecdh-secret-source.bin');
+    await fs.writeFile(sourcePath, content);
+    const fileInput = page.getByTestId('ecdh-file-input');
 
-    await page.getByTestId('ecdh-private-key').fill(ownPrivate);
-    await page.getByTestId('ecdh-public-key').fill(peerPublic);
-    await page.getByTestId('ecdh-compute').click();
-    await expect(page.getByTestId('ecdh-shared-secret')).toHaveValue(/^[A-Za-z0-9+/=]{40,}$/);
+    await fileInput.setInputFiles(sourcePath);
+    await expect(page.getByText(/ecdh-secret-source\.bin/)).toBeVisible();
 
-    await page.getByTestId('ecdh-private-key').fill(ownPrivate);
-    await page.getByTestId('ecdh-public-key').fill(ownPublic);
-    await page.getByTestId('ecdh-compute').click();
-    const selfSecret = await page.getByTestId('ecdh-shared-secret').inputValue();
-    expect(selfSecret.length).toBeGreaterThan(40);
+    const encryptDownloadPromise = page.waitForEvent('download');
+    await page.getByTestId('ecdh-file-encrypt').click();
+    const encryptedDownload = await encryptDownloadPromise;
+    const encryptedPath = testInfo.outputPath('ecdh-secret-source.bin.enc');
+    await encryptedDownload.saveAs(encryptedPath);
+
+    await fileInput.setInputFiles(encryptedPath);
+    await expect(page.getByText(/ecdh-secret-source\.bin\.enc/)).toBeVisible();
+
+    const decryptDownloadPromise = page.waitForEvent('download');
+    await page.getByTestId('ecdh-file-decrypt').click();
+    const decryptedDownload = await decryptDownloadPromise;
+    const decryptedPath = testInfo.outputPath('ecdh-secret-decrypted.bin');
+    await decryptedDownload.saveAs(decryptedPath);
+
+    expect(await fs.readFile(decryptedPath)).toEqual(content);
   });
 });

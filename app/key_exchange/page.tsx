@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Card, Form, Input, message, Space, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, message, Space, Tag, Typography } from 'antd';
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -14,94 +14,213 @@ import AlgorithmSelect from '../components/AlgorithmSelect';
 import KeyFileImport from '../components/KeyFileImport';
 import { CryptoError } from '../lib/crypto';
 import { ECDH_ALGORITHMS, getEcdhAlgorithm } from '../lib/ecdh';
-import {
-  computeSharedSecretRuntime,
-  generateEcdhKeyPairRuntime,
-} from '../lib/ecdh/runtime';
+import { computeSharedSecretRuntime, generateEcdhKeyPairRuntime } from '../lib/ecdh/runtime';
 import { copyToClipboard } from '../lib/platform/clipboard';
+import SharedSecretContent from './SharedSecretContent';
 
 const { TextArea } = Input;
+
+type KeySide = 'our' | 'peer';
 
 export default function KeyExchangePage() {
   const [messageApi, contextHolder] = message.useMessage();
   const [algorithmId, setAlgorithmId] = useState('ecdh-p256');
-  const [privateKey, setPrivateKey] = useState('');
-  const [publicKey, setPublicKey] = useState('');
-  const [sharedSecret, setSharedSecret] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [ourPrivateKey, setOurPrivateKey] = useState('');
+  const [ourPublicKey, setOurPublicKey] = useState('');
+  const [peerPrivateKey, setPeerPrivateKey] = useState('');
+  const [peerPublicKey, setPeerPublicKey] = useState('');
+  const [ourSharedSecret, setOurSharedSecret] = useState('');
+  const [peerSharedSecret, setPeerSharedSecret] = useState('');
+  const [loadingAction, setLoadingAction] = useState<'our' | 'peer' | 'compute' | null>(null);
   const algorithm = useMemo(() => getEcdhAlgorithm(algorithmId), [algorithmId]);
+  const secretsComputed = ourSharedSecret.length > 0 && peerSharedSecret.length > 0;
+  const secretsMatch = secretsComputed && ourSharedSecret === peerSharedSecret;
+
+  const clearSharedSecrets = () => {
+    setOurSharedSecret('');
+    setPeerSharedSecret('');
+  };
+
+  const clearAll = () => {
+    setOurPrivateKey('');
+    setOurPublicKey('');
+    setPeerPrivateKey('');
+    setPeerPublicKey('');
+    clearSharedSecrets();
+  };
 
   const handleAlgorithmChange = (nextAlgorithmId: string) => {
     setAlgorithmId(nextAlgorithmId);
-    setPrivateKey('');
-    setPublicKey('');
-    setSharedSecret('');
+    clearAll();
   };
 
-  const handleGenerateKeypair = async () => {
-    setLoading(true);
+  const handleKeyChange = (side: KeySide, field: 'private' | 'public', value: string) => {
+    if (side === 'our') {
+      if (field === 'private') {
+        setOurPrivateKey(value);
+      } else {
+        setOurPublicKey(value);
+      }
+    } else if (field === 'private') {
+      setPeerPrivateKey(value);
+    } else {
+      setPeerPublicKey(value);
+    }
+
+    clearSharedSecrets();
+  };
+
+  const handleGenerate = async (side: KeySide) => {
+    setLoadingAction(side);
 
     try {
       const keyPair = await generateEcdhKeyPairRuntime(algorithmId);
-      setPrivateKey(keyPair.privateKey);
-      setPublicKey(keyPair.publicKey);
-      setSharedSecret('');
-      messageApi.success('ECDH 密钥对已生成');
+
+      if (side === 'our') {
+        setOurPrivateKey(keyPair.privateKey);
+        setOurPublicKey(keyPair.publicKey);
+      } else {
+        setPeerPrivateKey(keyPair.privateKey);
+        setPeerPublicKey(keyPair.publicKey);
+      }
+
+      clearSharedSecrets();
+      messageApi.success(side === 'our' ? '我方密钥对已生成' : '对方密钥对已生成');
     } catch (error) {
       messageApi.error(
         error instanceof CryptoError || error instanceof Error ? error.message : '生成密钥对失败',
       );
     } finally {
-      setLoading(false);
+      setLoadingAction(null);
     }
   };
 
   const handleCompute = async () => {
-    if (privateKey.trim().length === 0) {
-      messageApi.error('请输入自己的私钥');
+    if (ourPrivateKey.trim().length === 0 || ourPublicKey.trim().length === 0) {
+      messageApi.error('请先准备我方密钥对');
       return;
     }
 
-    if (publicKey.trim().length === 0) {
-      messageApi.error('请输入对方的公钥或证书');
+    if (peerPrivateKey.trim().length === 0 || peerPublicKey.trim().length === 0) {
+      messageApi.error('请先准备对方密钥对');
       return;
     }
 
-    setLoading(true);
+    setLoadingAction('compute');
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     try {
-      const result = await computeSharedSecretRuntime(algorithmId, privateKey, publicKey);
-      setSharedSecret(result);
-      messageApi.success('共享密钥已计算');
+      const [ourSecret, peerSecret] = await Promise.all([
+        computeSharedSecretRuntime(algorithmId, ourPrivateKey, peerPublicKey),
+        computeSharedSecretRuntime(algorithmId, peerPrivateKey, ourPublicKey),
+      ]);
+      setOurSharedSecret(ourSecret);
+      setPeerSharedSecret(peerSecret);
+
+      if (ourSecret === peerSecret) {
+        messageApi.success('双方共享密钥一致');
+      } else {
+        messageApi.warning('双方共享密钥不一致，请检查双方的密钥是否匹配');
+      }
     } catch (error) {
-      setSharedSecret('');
+      clearSharedSecrets();
       messageApi.error(
         error instanceof CryptoError || error instanceof Error ? error.message : '共享密钥计算失败',
       );
     } finally {
-      setLoading(false);
+      setLoadingAction(null);
     }
   };
 
   const handleCopy = async () => {
-    if (sharedSecret.length === 0) {
-      messageApi.warning('暂无共享密钥可复制');
+    if (!secretsMatch) {
+      messageApi.warning('请先计算共享密钥并确认双方结果一致');
       return;
     }
 
     try {
-      await copyToClipboard(sharedSecret);
+      await copyToClipboard(ourSharedSecret);
       messageApi.success('共享密钥已复制');
     } catch {
       messageApi.error('复制失败，请手动选中复制');
     }
   };
 
-  const handleClear = () => {
-    setPrivateKey('');
-    setPublicKey('');
-    setSharedSecret('');
+  const renderKeyPairCard = (side: KeySide) => {
+    const isOurSide = side === 'our';
+    const privateKey = isOurSide ? ourPrivateKey : peerPrivateKey;
+    const publicKey = isOurSide ? ourPublicKey : peerPublicKey;
+    const prefix = isOurSide ? 'ecdh-our' : 'ecdh-peer';
+    const loading = loadingAction === side;
+
+    return (
+      <Card
+        className="app-card"
+        title={
+          <Space>
+            <span>{isOurSide ? '我方密钥对' : '对方密钥对'}</span>
+            <Tag color={isOurSide ? 'blue' : 'default'}>{isOurSide ? '你操作' : '对方操作'}</Tag>
+          </Space>
+        }
+      >
+        <Form layout="vertical">
+          <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>
+            {isOurSide
+              ? '你生成并保管自己的私钥，把自己的公钥交给对方。实际使用时不要向对方索要私钥。'
+              : '由对方生成并保管自己的私钥，并把公钥交给你。这里同时展示对方私钥仅用于完整演示。'}
+          </Typography.Paragraph>
+
+          <Form.Item label="私钥（请妥善保管）">
+            <TextArea
+              rows={3}
+              value={privateKey}
+              placeholder={algorithm.privateKeyPlaceholder}
+              style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
+              data-testid={`${prefix}-private-key`}
+              onChange={(event) => handleKeyChange(side, 'private', event.currentTarget.value)}
+            />
+          </Form.Item>
+
+          <Form.Item label="公钥（可交给对方）">
+            <TextArea
+              rows={3}
+              value={publicKey}
+              placeholder={algorithm.publicKeyPlaceholder}
+              style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
+              data-testid={`${prefix}-public-key`}
+              onChange={(event) => handleKeyChange(side, 'public', event.currentTarget.value)}
+            />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 0 }}>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="primary"
+                size="large"
+                icon={<KeyOutlined />}
+                loading={loading}
+                data-testid={`ecdh-generate-${side}-keypair`}
+                onClick={() => void handleGenerate(side)}
+              >
+                {isOurSide ? '生成我方密钥对' : '生成对方密钥对'}
+              </Button>
+              <KeyFileImport
+                label="导入私钥"
+                size="large"
+                testId={`${prefix}-private-key-import`}
+                onLoaded={(text) => handleKeyChange(side, 'private', text)}
+              />
+              <KeyFileImport
+                label="导入公钥/证书"
+                size="large"
+                testId={`${prefix}-public-key-import`}
+                onLoaded={(text) => handleKeyChange(side, 'public', text)}
+              />
+            </div>
+          </Form.Item>
+        </Form>
+      </Card>
+    );
   };
 
   return (
@@ -110,130 +229,118 @@ export default function KeyExchangePage() {
       <Alert
         type="info"
         showIcon
-        title="ECDH 密钥协商"
-        description="双方各自生成一对密钥并交换公钥，然后用自己的私钥和对方的公钥计算共享密钥。请确认对方公钥来源可信，避免中间人替换公钥；共享密钥请妥善保管，不要通过不安全渠道发送。"
+        title="ECDH 密钥协商与加密"
+        description="完整流程：双方各自生成密钥对并交换公钥，然后各自用自己的私钥 + 对方公钥计算共享密钥；双方共享密钥一致后即可用它加密 / 解密文本或文件。页面同时展示对方私钥仅用于完整演示，实际使用时你只应持有自己的私钥。"
       />
 
+      <Card title="算法与安全说明" className="app-card">
+        <Form layout="vertical">
+          <Form.Item label="密钥协商算法" style={{ marginBottom: 12 }}>
+            <AlgorithmSelect
+              algorithms={ECDH_ALGORITHMS}
+              value={algorithmId}
+              onChange={handleAlgorithmChange}
+              testId="ecdh-algorithm-select"
+            />
+          </Form.Item>
+          <AlgorithmSecurityAlert algorithm={algorithm} />
+        </Form>
+      </Card>
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="算法与密钥" className="app-card">
-          <Form layout="vertical">
-            <Form.Item label="密钥协商算法">
-              <AlgorithmSelect
-                algorithms={ECDH_ALGORITHMS}
-                value={algorithmId}
-                onChange={handleAlgorithmChange}
-                testId="ecdh-algorithm-select"
-              />
-            </Form.Item>
-
-            <Form.Item>
-              <AlgorithmSecurityAlert algorithm={algorithm} />
-            </Form.Item>
-
-            <Form.Item label="自己的私钥（请妥善保管）">
-              <TextArea
-                rows={4}
-                value={privateKey}
-                placeholder={algorithm.privateKeyPlaceholder}
-                style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
-                data-testid="ecdh-private-key"
-                onChange={(event) => setPrivateKey(event.currentTarget.value)}
-              />
-            </Form.Item>
-
-            <Form.Item label="对方的公钥（或证书）">
-              <TextArea
-                rows={4}
-                value={publicKey}
-                placeholder={algorithm.publicKeyPlaceholder}
-                style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
-                data-testid="ecdh-public-key"
-                onChange={(event) => setPublicKey(event.currentTarget.value)}
-              />
-            </Form.Item>
-
-            <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>
-              双方需要使用相同算法；公钥字段可以直接粘贴 X.509 证书（PEM），私钥字段支持 PKCS#8 / SEC1 PEM 或 Base64 格式。
-            </Typography.Paragraph>
-
-            <Form.Item style={{ marginBottom: 0 }}>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="primary"
-                  size="large"
-                  icon={<KeyOutlined />}
-                  loading={loading}
-                  data-testid="ecdh-generate-keypair"
-                  onClick={() => void handleGenerateKeypair()}
-                >
-                  生成密钥对
-                </Button>
-                <KeyFileImport
-                  label="导入私钥"
-                  size="large"
-                  testId="ecdh-private-key-import"
-                  onLoaded={(text) => setPrivateKey(text)}
-                />
-                <KeyFileImport
-                  label="导入公钥/证书"
-                  size="large"
-                  testId="ecdh-public-key-import"
-                  onLoaded={(text) => setPublicKey(text)}
-                />
-              </div>
-            </Form.Item>
-          </Form>
-          <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
-            本页用于协商共享密钥；如需用 ECDH 加密或解密文本 / 文件，请在「文本加密/解密」或「文件加密/解密」页面选择 ECDH 混合加密算法。
-          </Typography.Paragraph>
-        </Card>
-
-        <Card title="计算共享密钥" className="app-card">
-          <Form layout="vertical">
-            <Form.Item label="共享密钥（Base64）">
-              <TextArea
-                rows={8}
-                readOnly
-                value={sharedSecret}
-                placeholder="计算结果显示在这里..."
-                style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
-                data-testid="ecdh-shared-secret"
-              />
-            </Form.Item>
-
-            <Form.Item style={{ marginBottom: 0 }}>
-              <Space wrap>
-                <Button
-                  type="primary"
-                  size="large"
-                  icon={<SwapOutlined />}
-                  loading={loading}
-                  data-testid="ecdh-compute"
-                  onClick={() => void handleCompute()}
-                >
-                  计算共享密钥
-                </Button>
-                <Button
-                  size="large"
-                  icon={<CopyOutlined />}
-                  data-testid="ecdh-copy"
-                  onClick={() => void handleCopy()}
-                >
-                  复制共享密钥
-                </Button>
-                <Button
-                  size="large"
-                  icon={<DeleteOutlined />}
-                  data-testid="ecdh-clear"
-                  onClick={handleClear}
-                >
-                  清空
-                </Button>
-              </Space>
-            </Form.Item>
-          </Form>
-        </Card>
+        {renderKeyPairCard('our')}
+        {renderKeyPairCard('peer')}
       </div>
+
+      <Card title="1. 计算并核对共享密钥" className="app-card">
+        <Form layout="vertical">
+          <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>
+            实际使用时：你用自己的私钥 + 对方公钥计算；对方用对方私钥 + 你的公钥计算。两边结果必须完全一致。
+          </Typography.Paragraph>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <Form.Item label="我方计算（我方私钥 + 对方公钥）">
+              <TextArea
+                rows={3}
+                readOnly
+                value={ourSharedSecret}
+                placeholder="点击“计算共享密钥”后显示..."
+                style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
+                data-testid="ecdh-our-shared-secret"
+              />
+            </Form.Item>
+            <Form.Item label="对方计算（对方私钥 + 我方公钥）">
+              <TextArea
+                rows={3}
+                readOnly
+                value={peerSharedSecret}
+                placeholder="点击“计算共享密钥”后显示..."
+                style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 12 }}
+                data-testid="ecdh-peer-shared-secret"
+              />
+            </Form.Item>
+          </div>
+
+          <Form.Item style={{ marginBottom: 0 }}>
+            <Space wrap>
+              <Button
+                type="primary"
+                size="large"
+                icon={<SwapOutlined />}
+                loading={loadingAction === 'compute'}
+                data-testid="ecdh-compute"
+                onClick={() => void handleCompute()}
+              >
+                计算共享密钥
+              </Button>
+              <Button
+                size="large"
+                icon={<CopyOutlined />}
+                disabled={!secretsMatch}
+                data-testid="ecdh-copy"
+                onClick={() => void handleCopy()}
+              >
+                复制共享密钥
+              </Button>
+              <Button
+                size="large"
+                icon={<DeleteOutlined />}
+                data-testid="ecdh-clear"
+                onClick={clearAll}
+              >
+                清空全部
+              </Button>
+            </Space>
+          </Form.Item>
+
+          {secretsComputed && (
+            <Alert
+              className="mt-4"
+              data-testid="ecdh-shared-secret-status"
+              type={secretsMatch ? 'success' : 'error'}
+              showIcon
+              title={
+                secretsMatch
+                  ? '双方共享密钥一致：可以使用该共享密钥加密 / 解密内容'
+                  : '双方共享密钥不一致：请检查双方密钥是否匹配同一算法与同一组密钥对'
+              }
+            />
+          )}
+        </Form>
+      </Card>
+
+      <Card title="2. 使用共享密钥加密 / 解密内容（AES-256-GCM）" className="app-card">
+        {secretsMatch ? (
+          <SharedSecretContent sharedSecret={ourSharedSecret} />
+        ) : (
+          <Alert
+            type="info"
+            showIcon
+            title="请先完成密钥协商"
+            description="生成或导入双方密钥对，计算共享密钥并确认双方结果一致后，即可在这里加密 / 解密文本和文件。"
+          />
+        )}
+      </Card>
 
       <AlgorithmDirectory algorithms={ECDH_ALGORITHMS} />
     </div>
