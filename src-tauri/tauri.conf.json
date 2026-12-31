@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "eagle-crypto-app",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "identifier": "com.eagle-crypto-app.dev",
   "build": {
     "beforeDevCommand": "pnpm run dev",
@@ -30,6 +30,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "category": "DeveloperTool",
     "copyright": "Copyright © 2024-2026 Eagle Clark",
     "longDescription": "基于 Tauri 2 与 Next.js 的本地加密、数字签名、编码、文本隐写与图片隐写工具。加密与签名算法同时提供 Rust 与浏览器回退实现。",
@@ -45,6 +46,17 @@
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
       "timestampUrl": ""
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERDNjZDMjAyRkZFRDNDRkIKUldUN1BPMy9Bc0ptM0sra3QrOThSOUFPSjYwL25zbWhuMXlVdmJSbmpzdk5KWFFLUXdHOHVQK2cK",
+      "endpoints": [
+        "https://github.com/EagleClark/eagle-crypto-app/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

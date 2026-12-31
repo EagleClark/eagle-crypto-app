@@ -57,12 +57,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
   let about_project = MenuItem::with_id(app, "project", "关于项目", true, None::<&str>)?;
   let about_author = MenuItem::with_id(app, "author", "关于作者", true, None::<&str>)?;
+  let check_update = MenuItem::with_id(app, "check-update", "检查更新…", true, None::<&str>)?;
 
   let help_menu = Submenu::with_items(
     app,
     "帮助",
     true,
     &[
+      &check_update,
+      &PredefinedMenuItem::separator(app)?,
       &about_project,
       &about_author,
       &PredefinedMenuItem::separator(app)?,
@@ -81,6 +84,9 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     }
     "author" => {
       let _ = app.emit("about-dialog", "author");
+    }
+    "check-update" => {
+      let _ = app.emit("update-check-requested", ());
     }
     _ => {}
   }

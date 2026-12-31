@@ -1,6 +1,6 @@
 {
   "name": "eagle-crypto-app",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "本地加解密、数字签名、编码与隐写学习工具",
   "license": "MIT",
   "author": "Eagle Clark",
@@ -33,6 +33,8 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "2.4.0",
+    "@tauri-apps/plugin-updater": "2.14.1",
     "antd": "^6.7.4",
     "next": "16.5.3",
     "react": "^19.3.1",

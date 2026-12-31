@@ -3,9 +3,11 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Badge } from 'antd';
 import {
   AuditOutlined,
   BarcodeOutlined,
+  CloudDownloadOutlined,
   FileProtectOutlined,
   FileTextOutlined,
   HighlightOutlined,
@@ -15,11 +17,13 @@ import {
   SignatureOutlined,
   SunOutlined,
   SwapOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import { usePathname } from 'next/navigation';
 import { ROUTER_MAP } from '../lib/constant';
 import { useTheme } from '../lib/store/theme';
 import { useAboutDialog } from '../components/AboutDialogProvider';
+import { useUpdate } from '../components/UpdateProvider';
 
 interface NavItem {
   href: string;
@@ -116,6 +120,9 @@ export default function Aside() {
   const pathname = usePathname();
   const { switchTheme, theme } = useTheme();
   const { openAbout } = useAboutDialog();
+  const { phase: updatePhase, availableVersion, requestUpdateCheck } = useUpdate();
+  const updateChecking = updatePhase === 'checking';
+  const updateAvailable = availableVersion !== null;
 
   return (
     <div className={`app-sidebar ${theme}`}>
@@ -156,6 +163,24 @@ export default function Aside() {
       </nav>
 
       <div className="app-sidebar-footer">
+        <button
+          type="button"
+          className="app-sidebar-footer-item"
+          title={updateAvailable
+            ? `发现新版本 v${availableVersion}，点击查看`
+            : updateChecking
+              ? '正在检查更新'
+              : '检查更新'}
+          data-testid="update-button"
+          onClick={requestUpdateCheck}
+        >
+          <Badge dot={updateAvailable} size="small">
+            {updateChecking ? <SyncOutlined spin /> : <CloudDownloadOutlined />}
+          </Badge>
+          <span className="app-sidebar-label">
+            {updateAvailable ? '发现新版本' : updateChecking ? '正在检查…' : '检查更新'}
+          </span>
+        </button>
         <button
           type="button"
           className="app-sidebar-footer-item"

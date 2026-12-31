@@ -6,7 +6,7 @@
 
 本项目仅做开发学习、交流使用，不可用于其他目的。
 
-当前版本：**v0.15.0**
+当前版本：**v0.16.0**
 
 ## 功能
 
@@ -82,6 +82,13 @@
 - 侧边栏导航、关于弹窗与算法下拉菜单使用统一的细滚动条（6px、圆角、透明轨道），不再使用系统默认的粗滚动条。
 - 左上角使用应用自身的 APP 图标；侧边栏各功能模块使用语义更贴切的 Ant Design 图标，避免重复。
 - 主题切换并在刷新后保持。
+
+### 自动更新（桌面端）
+
+- 应用启动约 3 秒后自动检查 GitHub Releases 的最新更新清单；发现新版本时弹窗展示版本、发布日期和更新说明，后台检查无更新或临时失败时不会打断当前操作。
+- 侧边栏底部「检查更新」和顶部「帮助 → 检查更新…」均可手动检查；手动检查会展示检查中、已是最新、发现新版本或失败原因，并支持重试。
+- 点击「立即更新」后显示实时下载进度，自动校验更新签名并安装，完成后重启应用；下载和安装期间会锁定弹窗，避免误关闭造成中断。
+- 仅信任 `tauri.conf.json` 中固定公钥对应的更新包；浏览器预览不会请求桌面更新服务。
 
 ## 算法与安全分级
 
@@ -175,7 +182,7 @@
 
 ## 技术栈
 
-- **桌面端**：Tauri 2.13.1（Rust 侧负责密码学、菜单、系统对话框、打开链接与原子文件读写）
+- **桌面端**：Tauri 2.13.1（Rust 侧负责密码学、菜单、系统对话框、应用内更新、打开链接与原子文件读写）
 - **前端**：Next.js 16.5.3（静态导出）、React 19.3.1、Ant Design 6.7.4、Tailwind CSS 4.3.5、Zustand 5.1.0
 - **密码学**：Rust `aes-gcm`、`chacha20poly1305`、`aes`、`des`、`hmac`、`sha2`、`pbkdf2`、`ed25519-dalek`、`p256`、`p384`、`k256`、`rsa`、`sm2`、`sm3`、`sm4`；浏览器端 `@noble/ciphers` 2.5.0、`@noble/hashes` 2.5.1、`@noble/curves` 2.5.1、`sm-crypto` 0.5.9、WebCrypto
 - **构建 / 质量**：TypeScript 6.0.3、ESLint 10.17.0、Sass 2.2.0
@@ -190,6 +197,8 @@
 ```bash
 pnpm install
 ```
+
+桌面端使用 Tauri updater / process 插件，需要 Rust **1.90** 或更高版本。
 
 > 首次运行 E2E 测试前需要安装 Chromium：
 >
@@ -235,7 +244,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 测试覆盖：
 
 - **单元测试**：字节 / Base64 / Hex 工具、DES / 3DES / RC4 / SM4 测试向量、所有加密算法的文本与二进制往返、安全算法的错误口令与篡改检测、RSA-OAEP / SM2 非对称加解密、PKCS#8 / SEC1 / 证书解析、Ed25519 / ECDSA P-256 / P-384 / secp256k1 / RSA-PSS / SM2 / HMAC 签名与 RFC 8032 测试向量、MD5 / SHA-1 / SHA-2 / RIPEMD-160 / SM3 摘要、ECDH 三种曲线共享密钥与证书公钥解析、编码功能、文本隐写与 LSB 图片隐写的新旧格式及边界、主题状态、Rust 与 TypeScript 的跨语言密文 / 签名 / ECDH 互通、Tauri 文件进度事件过滤。
-- **集成测试**：文本加密 / 解密页面（含不安全算法、SM2、RSA 证书导入）、文件加密 / 解密页面（真实文件输入 + Blob 输出校验）、文件处理进度弹窗、数字签名页面（含 SM2 与 RSA 证书验签）、ECDH 页面（我方 / 对方两对密钥、共享密钥核对、使用共享密钥加解密文本）、编码页面（文本 / 文件）、摘要 / 哈希页面（文本 / 文件、MD5 / SHA-1 / SHA-256 / SM3、安全标记）、关于弹窗（含免责声明与 Tauri 菜单事件监听）、文本隐写 / 敏感词绕过页面、图片隐写页面渲染。
+- **集成测试**：文本加密 / 解密页面（含不安全算法、SM2、RSA 证书导入）、文件加密 / 解密页面（真实文件输入 + Blob 输出校验）、文件处理进度弹窗、数字签名页面（含 SM2 与 RSA 证书验签）、ECDH 页面（我方 / 对方两对密钥、共享密钥核对、使用共享密钥加解密文本）、编码页面（文本 / 文件）、摘要 / 哈希页面（文本 / 文件、MD5 / SHA-1 / SHA-256 / SM3、安全标记）、关于弹窗（含免责声明与 Tauri 菜单事件监听）、自动更新（后台 / 手动检查、下载进度、失败重试、菜单事件与浏览器降级）、文本隐写 / 敏感词绕过页面、图片隐写页面渲染。
 - **E2E 测试**：首页跳转、侧边栏菜单导航（含摘要 / 哈希独立页面）、主题持久化、大屏布局与无横向溢出、窄屏侧边栏收起、文本加密 / 解密（含 SM2 非对称）、文件加密 / 解密（含 SM2 非对称与真实下载文件往返）、数字签名（含 SM2）、ECDH 页面（两对密钥、共享密钥核对、文本与文件加解密）、编码（文本 / 文件）、摘要 / 哈希（文本 / 文件、MD5 / SHA-1 / SM3、安全标记）、关于弹窗复制链接、文本隐写 / 敏感词绕过、图片隐写（图片 / 文本 / 任意文件、AES-256-GCM 加密与错误口令、容量不足预检、PNG 与逐像素还原）。
 - **Rust 测试**：加密 / 签名 / ECDH 算法全量往返、篡改检测、旧版文件布局、跨语言测试向量、原子写入覆盖已有文件、无目录错误处理、文件进度事件等。
 
@@ -260,6 +269,15 @@ pnpm tauri build
 
 > `scripts/tauri-cli.cjs` 是一个兼容入口，用于修正某些运行环境（如 IDE 内嵌 Node / Electron）中 `process.execPath` 不是 `node` 时 Tauri CLI 的参数解析问题。`pnpm tauri ...` 已默认使用该入口，无需额外操作。
 
+### 自动更新与发布
+
+- 更新源为 `https://github.com/EagleClark/eagle-crypto-app/releases/latest/download/latest.json`。桌面端固定使用该 HTTPS 地址和 `tauri.conf.json` 内的 updater 公钥，不开放前端自定义更新地址。
+- `bundle.createUpdaterArtifacts` 已开启，构建时会生成更新包签名；`capabilities/default.json` 仅增加 `updater:default` 与 `process:allow-restart`。
+- 发布新版本时，同步更新 `package.json`、`src-tauri/Cargo.toml` 与 `src-tauri/tauri.conf.json` 的版本号，提交后推送形如 `v0.16.0` 的标签。`.github/workflows/release.yml` 会构建 Windows x64 的 NSIS 与 MSI 安装包，生成更新签名和 `latest.json`，并发布 GitHub Release。工作流与历史版本一致，仅发布 Windows x64。
+- 首次发布前，在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 配置 `TAURI_SIGNING_PRIVATE_KEY`（私钥文件内容）与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（私钥密码）。对应公钥已经写入 `src-tauri/tauri.conf.json`；**私钥和密码不得提交到仓库**。丢失私钥或密码将无法再为自动更新签名；如轮换密钥，必须同时替换配置中的公钥并重新发布客户端。
+- 在本地签署安装包时，先设置 `TAURI_SIGNING_PRIVATE_KEY`（私钥文件路径或内容）和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，再执行 `pnpm tauri build`。没有签名密钥时，无法生成可供自动更新使用的已签名产物。
+- v0.16.0 是首个包含 updater 的版本；更早的客户端需要手动安装一次 v0.16.0，之后才能通过应用内更新升级。
+
 ## 兼容性说明
 
 - **旧文件解密**：v0.3.x 将每 512 字节明文独立用 AES-256-CBC（PKCS7）加密、口令补 `0` 到 32 字节作为密钥、IV 取密钥前 16 字节。新版本保留该算法的解密与加密（仅文件模式），并在界面标记为不安全。
@@ -269,7 +287,14 @@ pnpm tauri build
 - **桌面端文件加密**：通过 Rust 命令按路径处理文件；浏览器端读取文件字节后在内存中处理并下载。
 - **密钥格式**：RSA 支持 PKCS#8 PEM / Base64 DER 私钥与 SPKI 公钥 / X.509 证书；ECDSA 支持 PKCS#8 / SEC1 私钥、未压缩公钥 / SPKI / 证书；Ed25519 支持 PKCS#8 私钥、原始 32 字节 Base64 与证书；SM2 支持十六进制密钥、PKCS#8 / SEC1 私钥与 SM2 证书。
 
-## v0.15.0 更新摘要
+## v0.16.0 更新摘要
+
+1. **应用内自动更新**：桌面端启动后自动检查更新，发现新版本时展示版本、日期和更新说明；侧边栏与帮助菜单均可手动检查，支持重试和稍后处理。
+2. **安全的下载安装流程**：使用 Tauri updater 校验签名，展示实时下载百分比与字节进度，安装完成后自动重启；出错时给出明确提示。
+3. **签名发布流水线**：新增 GitHub Actions 发布工作流，构建 Windows 安装包、签名更新产物并生成 `latest.json` 后发布到 GitHub Releases。
+4. **测试与版本**：新增自动更新集成测试，覆盖启动自动检查、手动检查、下载进度、重启、失败重试、稍后重新打开、原生菜单事件与浏览器降级；版本号更新至 0.16.0。
+
+### 历史更新：v0.15.0
 
 1. **图片隐写支持隐藏任意内容**：新增 v3 载荷格式，可隐藏图片、文本或任意文件；载荷保存类型、文件名、MIME、长度和 CRC32 校验，继续兼容 v2 图片与旧版 RGBA 图片格式。
 2. **可选 AES-256-GCM 口令加密**：图片隐写页面可开启加密并输入口令；未加密时只是隐写，加密后必须输入正确口令才能解析，错误口令或内容损坏会明确失败；解析页面支持文本、图片、文件三种结果。
@@ -374,7 +399,7 @@ ECDH 混合加密版本：曾将 ECDH 作为文本 / 文件加密算法接入；
 app/
   @aside/                 侧边栏（分组路由菜单、关于 / 主题切换）
   @header/                顶部页面标题
-  components/             算法选择器、安全标记、算法说明、非对称密钥字段、密钥导入、关于弹窗 Provider 等
+  components/             算法选择器、安全标记、算法说明、非对称密钥字段、密钥导入、关于弹窗与自动更新 Provider 等
   file_crypto/            文件加密 / 解密页面
   text_crypto/            文本加密 / 解密页面
   key_exchange/           ECDH 密钥协商与内容加密页面
@@ -387,10 +412,11 @@ app/
   lib/signature/          数字签名元数据、浏览器实现与运行时适配
   lib/ecdh/               ECDH 元数据、密钥协商实现与运行时适配
   lib/encoding/           编码元数据、摘要 / 哈希实现
-  lib/platform/           Tauri / 浏览器文件、Canvas、剪贴板 I/O 适配
+  lib/platform/           Tauri / 浏览器文件、Canvas、剪贴板 I/O 与更新展示辅助
   lib/stego/              文本隐写纯函数
   lib/store/              主题状态
-  providers.tsx           Ant Design / 主题 / 布局 / 关于弹窗 Provider
+  providers.tsx           Ant Design / 主题 / 布局 / 关于弹窗 / 自动更新 Provider
+.github/workflows/        打标签时构建、签名并发布 Windows 更新产物的 GitHub Actions 工作流
 src-tauri/
   src/crypto/             Rust 密码学核心（加解密、签名、ECDH、单元测试）
   src/main.rs             Tauri 命令与文件读写

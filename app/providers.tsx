@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { App as AntdApp, ConfigProvider, Layout } from 'antd';
 import { AboutDialogProvider } from './components/AboutDialogProvider';
+import { UpdateProvider } from './components/UpdateProvider';
 import { useTheme } from './lib/store/theme';
 
 const { Content, Header, Sider } = Layout;
@@ -51,25 +52,27 @@ export default function AppProviders(props: {
     <AntdRegistry>
       <ConfigProvider theme={{ algorithm }}>
         <AntdApp>
-          <AboutDialogProvider>
-            <Layout style={layoutStyle}>
-              <Sider
-                style={siderStyle}
-                width={220}
-                collapsedWidth={72}
-                breakpoint="lg"
-                theme={theme}
-              >
-                {props.aside}
-              </Sider>
-              <Layout style={innerLayoutStyle}>
-                <Header style={headerStyle}>{props.header}</Header>
-                <Content className={`${theme} p-4 lg:p-6`} style={contentStyle}>
-                  {props.children}
-                </Content>
+          <UpdateProvider>
+            <AboutDialogProvider>
+              <Layout style={layoutStyle}>
+                <Sider
+                  style={siderStyle}
+                  width={220}
+                  collapsedWidth={72}
+                  breakpoint="lg"
+                  theme={theme}
+                >
+                  {props.aside}
+                </Sider>
+                <Layout style={innerLayoutStyle}>
+                  <Header style={headerStyle}>{props.header}</Header>
+                  <Content className={`${theme} p-4 lg:p-6`} style={contentStyle}>
+                    {props.children}
+                  </Content>
+                </Layout>
               </Layout>
-            </Layout>
-          </AboutDialogProvider>
+            </AboutDialogProvider>
+          </UpdateProvider>
         </AntdApp>
       </ConfigProvider>
     </AntdRegistry>
