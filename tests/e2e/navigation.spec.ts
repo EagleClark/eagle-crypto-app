@@ -69,4 +69,20 @@ test.describe('导航与主题', () => {
     await expect(page.locator('.ant-layout-sider-collapsed')).toBeVisible();
     await expect(page.locator('.app-sidebar-brand-title')).toBeHidden();
   });
+
+  test('默认桌面窗口下侧边栏展开且全部导航直接可见', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/file_crypto');
+
+    await expect(page.locator('.ant-layout-sider-collapsed')).toHaveCount(0);
+    const navigationSize = await page.locator('.app-sidebar-nav').evaluate((element) => ({
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    }));
+
+    expect(navigationSize.scrollHeight).toBeLessThanOrEqual(navigationSize.clientHeight);
+    await expect(page.getByTestId('update-button')).toBeVisible();
+    await expect(page.getByTestId('about-button')).toBeVisible();
+    await expect(page.getByTestId('theme-toggle')).toBeVisible();
+  });
 });
